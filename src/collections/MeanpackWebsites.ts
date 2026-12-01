@@ -3,11 +3,13 @@ import type { MeanpackWebsite } from '../payload-types'
 import copyKeys from './meanpack-copy-keys.json'
 import { validateMeanpackPublication } from './meanpack-publication'
 import { validateMeanpackInterface } from './meanpack-interface'
+import { MEANPACK_SECTIONS, type MeanpackSection } from '../lib/meanpack-workspace'
 
 const text = (name: string, localized = false): TextField => ({ name, type: 'text', localized })
 const description: Field = { name: 'description', type: 'textarea', localized: true }
 const image = (name: string, required = true): UploadField => ({ name, type: 'upload', relationTo: 'media', required })
-const list = (name: string, fields: Field[]): ArrayField => ({ name, type: 'array', fields, admin: { initCollapsed: true },
+const list = (name: string, fields: Field[]): ArrayField => ({ name, type: 'array', fields, admin: { initCollapsed: true,
+  components: { RowLabel: '/components/MeanpackRowLabel#MeanpackRowLabel' } },
   validate: async (value, options) => {
     const native = await validations.array(value, options)
     if (native !== true) return native
@@ -19,11 +21,18 @@ const title = text('title', true)
 const slug: TextField = { name: 'slug', type: 'text', required: true, validate: (v: unknown) => typeof v === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v) || 'Use lowercase words separated by dashes.' }
 const copyPrefixes = ['home', 'orchard', 'harvest', 'qualityStory', 'qualityNote', 'preparation', 'crops', 'shipment', 'products', 'services', 'facility', 'quality', 'about', 'gallery', 'partnerships', 'enquiry', 'privacy']
 const remaining = new Set(copyKeys)
+const copyLabels: Record<string, string> = { home: 'Home page introduction', orchard: 'Orchard story', harvest: 'Harvest story',
+  qualityStory: 'Quality story', qualityNote: 'Buyer requirements note', preparation: 'Packing introduction', crops: 'Featured crops',
+  shipment: 'Dispatch & buyer enquiry', products: 'Products page', services: 'Services page', facility: 'Packing facility page',
+  quality: 'Quality page', about: 'About Mean Pack', gallery: 'Gallery page', partnerships: 'Partnerships page', enquiry: 'Buyer enquiry introduction', privacy: 'Privacy page' }
+const businessTab = (key: MeanpackSection, fields: Field[], description: string) => ({
+  label: MEANPACK_SECTIONS.find(section => section.key === key)!.label, fields, description,
+})
 const copyFields: Field[] = copyPrefixes.map(prefix => {
   const keys = [...remaining].filter(key => key.startsWith(prefix))
   keys.forEach(key => remaining.delete(key))
   return {
-    type: 'collapsible', label: prefix.replace(/([A-Z])/g, ' $1'), admin: { initCollapsed: true },
+    type: 'collapsible', label: copyLabels[prefix], admin: { initCollapsed: true },
     fields: keys.map(name => ({ name, type: 'textarea', localized: true, required: true,
       label: name.slice(prefix.length).replace(/([A-Z])/g, ' $1').trim() || name })),
   }
@@ -62,42 +71,45 @@ export const MeanpackWebsites: CollectionConfig = {
   },
   fields: [
     { name: 'name', type: 'text', required: true, defaultValue: 'Mean Pack website' },
-    { type: 'tabs', tabs: [
-      { label: 'Page text', fields: [{ name: 'copy', type: 'group', fields: copyFields }] },
-      { label: 'Shared website text', fields: [{ name: 'ui', label: 'Shared website text', type: 'json', localized: true,
+    { type: 'tabs', admin: { components: { Field: '/components/MeanpackWebsiteTabs#MeanpackWebsiteTabs' } }, tabs: [
+      businessTab('pages', [{ name: 'copy', type: 'group', fields: copyFields }], 'Edit existing website wording in the selected content language. The public site remains unchanged until you publish.'),
+      businessTab('shared', [{ name: 'ui', label: 'Shared website text', type: 'json', localized: true,
         validate: (value, { data }) => validateMeanpackInterface(value, (data as Partial<MeanpackWebsite> | undefined)?._status === 'published'),
         admin: { components: { Field: '/components/MeanpackInterfaceFields#MeanpackInterfaceFields' } },
-      }] },
-      { label: 'Contact & identity', fields: [
+      }], 'Menu, button and enquiry labels are translated for the selected language. Keep placeholders such as {email} intact.'),
+      businessTab('contact', [
         { name: 'contact', type: 'group', fields: [{ ...text('phone'), required: true }, { name: 'email', type: 'email', required: true },
           ...['whatsapp', 'telegram', 'facebook', 'googleMaps'].map(name => ({ name, type: 'text' as const, required: true,
             validate: (v: unknown) => typeof v === 'string' && /^https:\/\/[^\s]+$/.test(v) || 'Use a complete HTTPS link.' })),
           { name: 'address', type: 'textarea', localized: true, required: true }] },
         { name: 'identity', type: 'group', fields: ['legalName', 'legalNameKhmer', 'legalNameChinese', 'tagline', 'taglineKhmer', 'taglineChinese', 'location'].map(name => ({ ...text(name), required: true })) },
         image('logo'),
-      ] },
-      { label: 'Photos & films', fields: [
+      ], 'Phone, email, messaging links, company names and logo are shared. Translate the business address in each language. These details are used for buyer and grower enquiries.'),
+      businessTab('gallery', [
         list('media', [slug, { name: 'kind', type: 'select', required: true, options: ['photo', 'video'] },
           { name: 'category', type: 'select', required: true, options: ['orchard', 'visit', 'harvest', 'quality', 'films', 'library'] },
           { name: 'file', type: 'upload', relationTo: 'media', required: true }, image('poster', false), title, description,
           { name: 'published', label: 'Show in Gallery', type: 'checkbox', defaultValue: true }]),
         { name: 'scenes', type: 'group', fields: ['heroFilm', 'heroPoster', 'orchard', 'orchardPortrait', 'harvest', 'harvestDetail', 'qualityBunch', 'qualityClose', 'about'].map(name => image(name)) },
-      ] },
-      { label: 'Crops', fields: [list('products', [slug, text('name', true), text('summary', true), description,
+        list('galleryChapters', [slug, title, description]),
+      ], 'Photos, films, chapter order and Gallery visibility are shared across languages. Translate captions and linked image alternative text for each language.'),
+      businessTab('crops', [{ ...list('products', [slug, text('name', true), text('summary', true), description,
         { name: 'image', type: 'upload', relationTo: 'media', required: true },
         { name: 'featured', type: 'checkbox', defaultValue: false }, text('featuredNote', true),
-        { name: 'published', type: 'checkbox', defaultValue: true }])] },
-      { label: 'Process & quality', fields: [
+        { name: 'published', label: 'Show this crop on the website', type: 'checkbox', defaultValue: true }]), labels: { singular: 'Crop', plural: 'Crops' } }],
+      'Crop names and descriptions are translated. Photos, crop order, featured status and visibility are shared. Keep the existing crop facts as your reference.'),
+      businessTab('packing', [
         { ...list('phases', [{ ...slug, label: 'Phase identifier', admin: { readOnly: true, description: 'Fixed website phase. Edit its heading and description or reorder the phases.' },
           validate: (value: unknown) => typeof value === 'string' && ['receive', 'prepare', 'pack', 'protect', 'dispatch'].includes(value) || 'Choose an existing website phase.' }, title, description]), required: true, minRows: 5, maxRows: 5 } as Field,
         list('processStages', [slug, title, description,
           { name: 'phase', type: 'select', options: ['receive', 'prepare', 'pack', 'protect', 'dispatch'], required: true }, { ...text('icon_key'), admin: { hidden: true } }]),
+      ], 'The five existing phases organize the packing process. Stage order and phase assignments are shared; translate stage headings and descriptions in each language.'),
+      businessTab('quality', [
         list('capabilities', [text('mark'), title, description]),
         list('qualityChecks', [title, description]),
         list('principles', [title, description]),
-        list('galleryChapters', [slug, title, description]),
         list('routeSteps', [title]),
-      ] },
+      ], 'Edit the existing capabilities, quality checks, business principles and produce journey. List order is shared; headings and descriptions use the selected language.'),
     ] },
   ],
 }

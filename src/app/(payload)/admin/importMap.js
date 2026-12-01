@@ -1,5 +1,7 @@
 import { TenantField as TenantField_1d0591e3cf4f332c83a86da13a0de59a } from '@payloadcms/plugin-multi-tenant/client'
 import { MeanpackInterfaceFields as MeanpackInterfaceFields_2092e43d40f91c9a51b23da7b5d2a00a } from '../../../components/MeanpackInterfaceFields'
+import { MeanpackRowLabel as MeanpackRowLabel_182532b88e15ed6399e3153e166dfff8 } from '../../../components/MeanpackRowLabel'
+import { MeanpackWebsiteTabs as MeanpackWebsiteTabs_2c73e8865b2195e17da400c5551ed8c4 } from '../../../components/MeanpackWebsiteTabs'
 import { PublishingStatus as PublishingStatus_4f170ac3e9a486a1c232ad658ebe9a1b } from '../../../components/PublishingStatus'
 import { AssignTenantFieldTrigger as AssignTenantFieldTrigger_1d0591e3cf4f332c83a86da13a0de59a } from '@payloadcms/plugin-multi-tenant/client'
 import { PublishWebsiteButton as PublishWebsiteButton_1de1c558c30dce546e3fe20afe0598c1 } from '../../../components/PublishWebsiteButton'
@@ -33,6 +35,8 @@ import { S3ClientUploadHandler as S3ClientUploadHandler_f97aa6c64367fa259c5bc056
 export const importMap = {
   "@payloadcms/plugin-multi-tenant/client#TenantField": TenantField_1d0591e3cf4f332c83a86da13a0de59a,
   "/components/MeanpackInterfaceFields#MeanpackInterfaceFields": MeanpackInterfaceFields_2092e43d40f91c9a51b23da7b5d2a00a,
+  "/components/MeanpackRowLabel#MeanpackRowLabel": MeanpackRowLabel_182532b88e15ed6399e3153e166dfff8,
+  "/components/MeanpackWebsiteTabs#MeanpackWebsiteTabs": MeanpackWebsiteTabs_2c73e8865b2195e17da400c5551ed8c4,
   "/components/PublishingStatus#PublishingStatus": PublishingStatus_4f170ac3e9a486a1c232ad658ebe9a1b,
   "@payloadcms/plugin-multi-tenant/client#AssignTenantFieldTrigger": AssignTenantFieldTrigger_1d0591e3cf4f332c83a86da13a0de59a,
   "/components/PublishWebsiteButton#PublishWebsiteButton": PublishWebsiteButton_1de1c558c30dce546e3fe20afe0598c1,
