@@ -5,7 +5,7 @@ export function queueRoomchangPublicationsRefresh(
   schedule: (work: () => Promise<void>) => void = after,
 ) {
   const secret = process.env.ROOMCHANG_PUBLICATIONS_REVALIDATE_SECRET
-  if (!secret || collection !== 'publications' || String(tenant) !== process.env.ROOMCHANG_PUBLICATIONS_TENANT_ID) return
+  if (!secret || !['publications', 'website-text'].includes(collection) || String(tenant) !== process.env.ROOMCHANG_PUBLICATIONS_TENANT_ID) return
   if (!['publish', 'unpublish', 'delete'].includes(action) && !(action === 'create' && status === 'published')) return
 
   try {
