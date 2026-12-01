@@ -3,6 +3,7 @@ import {
   type CollectionBeforeChangeHook, type CollectionBeforeDeleteHook, type CollectionBeforeOperationHook, type CollectionConfig,
   type Field, type PayloadRequest, type SanitizedCollectionConfig,
 } from 'payload'
+import { queueRoomchangPublicationsRefresh } from './publications-revalidation'
 
 type Doc = Record<string, unknown>
 type ID = string | number
@@ -282,6 +283,7 @@ const append = async ({ collection, req, state, after, id, action, versionID, re
     // Passing THIS req preserves transactionID. Never swallow an insert failure or commit independently.
     await req.payload.create({ collection: 'editorial-audit', req, overrideAccess: true, depth: 0, data: data as never })
   } finally { trustedAppends.delete(req) }
+  queueRoomchangPublicationsRefresh(collection.slug, tenant, action, after._status)
 }
 
 /** Install LAST in afterChange. Always append for a successful save, including publish/no-op draft metadata. */
