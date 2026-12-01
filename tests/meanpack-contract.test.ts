@@ -69,3 +69,40 @@ test('Mean Pack references enforce owner and media kind, including same-ID galle
   await assert.rejects(() => guard('media.file', 'image/webp', 3, 'video'), /invalid/i)
   assert.equal(await guard('media.file', 'video/mp4', 3, 'video'), 7)
 })
+
+test('publication validates visible headings and the localized media used by the website', async () => {
+  const headings = ['phases', 'processStages', 'capabilities', 'qualityChecks', 'principles', 'galleryChapters', 'routeSteps']
+  const doc = {
+    tenant: 3, _status: 'published', copy: { homeTitle: '  ' }, logo: 1,
+    scenes: { heroFilm: 2, heroPoster: 2, harvest: 1 },
+    ...Object.fromEntries(headings.map(key => [key, [{ title: '', slug: 'harvest' }]])),
+    products: [{ name: '', image: 2 }, { name: '', published: false, image: 3 }],
+    media: [
+      { kind: 'photo', category: 'harvest', title: '  ', file: 1, poster: 2 },
+      { kind: 'video', category: 'films', title: 'Film', file: 2 },
+      { kind: 'photo', category: 'library', title: 'Library', file: 2 },
+      { published: false, kind: 'photo', category: 'harvest', title: '', file: 3 },
+    ],
+  }
+  let reads = 0
+  const req = { locale: 'kh', payload: { find: async (args: { locale: string; fallbackLocale: boolean; where: unknown }) => {
+    reads++
+    assert.equal(args.locale, 'kh')
+    assert.equal(args.fallbackLocale, false)
+    return { docs: [1, 2].map(id => ({ id, tenant: 3, url: 'https://media.example.test/file', alt: ' ' })) }
+  } } }
+  const run = async (data: typeof doc) => {
+    for (const hook of MeanpackWebsites.hooks?.beforeChange ?? []) {
+      await hook({ data, req, operation: 'update' } as never)
+    }
+  }
+  await run({ ...doc, _status: 'draft' })
+  assert.equal(reads, 0)
+  await assert.rejects(() => run(doc), (error: unknown) => {
+    const paths = (error as { data?: { errors?: { path: string }[] } }).data?.errors?.map(issue => issue.path)
+    assert.deepEqual(paths?.sort(), ['copy.homeTitle', ...headings.map(key => key + '.0.title'),
+      'products.0.name', 'media.0.title', 'logo', 'scenes.harvest', 'media.0.file'].sort())
+    return true
+  })
+  assert.equal(reads, 1)
+})

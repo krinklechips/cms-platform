@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import copyKeys from '../src/collections/meanpack-copy-keys.json'
 import englishUI from '../src/collections/meanpack-interface-copy.json'
@@ -284,6 +285,29 @@ test('native Payload publication preserves the backed-up source, produces zero r
     await assert.rejects(() => localizeMeanpack({ ...options, apply: true }), /unrelated_website_draft/)
     assert.equal((await read('kh', true)).copy.homeTitle, 'Disposable rehearsal draft')
     assert.notEqual((await read('kh')).copy.homeTitle, 'Disposable rehearsal draft')
+
+    // Use a real tenant editor for the draft-to-publication transition within this rollback-only fixture.
+    const editor = { ...await cms.create({ collection: 'users', req: { ...req }, user: actor, overrideAccess: true,
+      data: { email: 'meanpack-final-publication@example.invalid', password: randomUUID(), roles: ['editor'], tenants: [{ tenant: 3 }] },
+    }), collection: 'users' as const }
+    const editing = await cms.findByID({ collection: 'meanpack-websites', id: 1, locale: 'kh', fallbackLocale: false,
+      draft: true, depth: 0, user: editor, overrideAccess: false, req: { ...req } })
+    const products = editing.products!.map((product, index) => index === 0 ? { ...product, name: ' ' } : product)
+    const updated = await cms.update({
+      collection: 'meanpack-websites', id: 1, locale: 'kh', user: editor, overrideAccess: false,
+      draft: true, req: { ...req }, data: { products, _editorialRevision: editing._editorialRevision },
+    })
+    assert.equal(updated.products![0].name?.trim(), '')
+    assert.ok((await read('kh')).products![0].name?.trim())
+    await query(sql`DELETE FROM media_locales WHERE _parent_id = ${logoID} AND _locale = 'kh'`)
+    await assert.rejects(() => cms.update({
+      collection: 'meanpack-websites', id: 1, locale: 'kh', publishSpecificLocale: 'kh',
+      user: editor, overrideAccess: false, req: { ...req },
+      data: { _status: 'published', _editorialRevision: updated._editorialRevision },
+    }), (error: unknown) => {
+      const fields = (error as { data?: { errors?: { path: string }[] } }).data?.errors?.map(issue => issue.path) ?? []
+      return fields.includes('products.0.name') && fields.includes('logo')
+    }, 'publishing must reject the saved blank crop name and the missing Khmer logo alt')
   } finally {
     await cms.db.rollbackTransaction(tx)
     await cms.destroy()

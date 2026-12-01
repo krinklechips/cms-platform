@@ -1,6 +1,7 @@
 import { APIError, ValidationError, validations, type ArrayField, type CollectionConfig, type Field, type TextField, type UploadField } from 'payload'
 import type { MeanpackWebsite } from '../payload-types'
 import copyKeys from './meanpack-copy-keys.json'
+import { validateMeanpackPublication } from './meanpack-publication'
 import { validateMeanpackInterface } from './meanpack-interface'
 
 const text = (name: string, localized = false): TextField => ({ name, type: 'text', localized })
@@ -39,6 +40,7 @@ export const MeanpackWebsites: CollectionConfig = {
     description: 'Edit the Mean Pack website here. Save a draft to review changes; Publish makes them visible on the website within one minute.' },
   access: { read: () => true },
   hooks: {
+    beforeChange: [validateMeanpackPublication],
     beforeOperation: [({ args, operation }) => {
       if ((operation === 'create' || operation === 'update') && 'publishAllLocales' in args && args.publishAllLocales === true) {
         throw new APIError('Publish one content language at a time.', 400)

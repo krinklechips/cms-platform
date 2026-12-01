@@ -247,16 +247,7 @@ export async function localizeMeanpack({ cms, actor, inputs, transactionID, appl
   const storedByID = new Map(storedMedia.map(row => [row.id, row]))
 
   for (const { locale, website, media } of planned) {
-    if (website.fields) {
-      const { published, draft } = await currentWebsite(locale)
-      assertPublishedWebsite(published, snapshots[locale].website, locale)
-      const _editorialRevision = revision(draft._editorialRevision)
-      await safeWrite(`website_${locale}_publication_failed`, () => cms.update({
-        ...options, collection, id: meanpack.document, locale, draft: false, autosave: false,
-        publishSpecificLocale: locale, overrideLock: false, req: request(),
-        data: { ...website.patch, _editorialRevision, _status: 'published' } as never,
-      }))
-    }
+    // Publication reads rendered alt text for this locale inside the same transaction.
     for (const { id, alt } of media) {
       const fresh = await readMedia(id, locale)
       const _editorialRevision = revision(fresh._editorialRevision)
@@ -267,6 +258,16 @@ export async function localizeMeanpack({ cms, actor, inputs, transactionID, appl
       mediaURLByRequest.set(req, stored)
       await safeWrite(`media_${locale}_alt_update_failed`, () => cms.update({
         ...options, collection: 'media', id, locale, overrideLock: false, req, data: { alt, _editorialRevision },
+      }))
+    }
+    if (website.fields) {
+      const { published, draft } = await currentWebsite(locale)
+      assertPublishedWebsite(published, snapshots[locale].website, locale)
+      const _editorialRevision = revision(draft._editorialRevision)
+      await safeWrite(`website_${locale}_publication_failed`, () => cms.update({
+        ...options, collection, id: meanpack.document, locale, draft: false, autosave: false,
+        publishSpecificLocale: locale, overrideLock: false, req: request(),
+        data: { ...website.patch, _editorialRevision, _status: 'published' } as never,
       }))
     }
   }
