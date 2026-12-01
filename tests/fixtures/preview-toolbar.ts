@@ -3,7 +3,8 @@ import { compile } from 'sass'
 
 const root = resolve(import.meta.dirname, '../..')
 export const previewToolbarCSS = [
-  ...['scss/app.scss', 'elements/Gutter/index.scss', 'elements/Button/index.scss', 'elements/DocumentControls/index.scss']
+  ...['scss/app.scss', 'elements/Gutter/index.scss', 'elements/Button/index.scss', 'elements/DocumentControls/index.scss',
+    'elements/Popup/index.scss', 'elements/Popup/PopupTrigger/index.scss']
     .map(file => compile(resolve(root, 'node_modules/@payloadcms/ui/dist', file)).css),
   compile(resolve(root, 'src/app/(payload)/custom.scss')).css,
   '.fixture-editor--sidebar { margin-left: 275px; } .fixture-fields { padding: 24px; }',
@@ -28,8 +29,8 @@ export function previewToolbarMarkup(locale: string, feedback: string, dirty: bo
         <span class="${dirty ? 'cms-pending-state' : 'cms-sr-only'}" role="status">${dirty ? 'Unsaved changes' : 'Published'}</span>
         <div class="cms-preview-buttons" role="group" aria-label="Page preview">${button('Hide preview', 'cms-preview-toggle')}${button('Preview in new tab', 'cms-preview-new-tab', true)}</div>
       </div>
-      ${button('Save Draft', 'fixture-save')}
-      <div class="btn--withPopup">${button(`Publish in ${locale}`, 'fixture-publish')}<button class="popup-button btn btn--size-medium btn--no-margin fixture-publish-menu" type="button" aria-label="Publish options"><span class="btn__content">⌄</span></button></div>
-    </div><div class="doc-controls__popup"><button class="doc-controls__dots" type="button" aria-label="More actions">⋮</button></div></div>
+      <div class="form-submit">${button('Save Draft', 'fixture-save')}</div>
+      <div class="form-submit"><div class="btn--withPopup btn--style-primary">${button(`Publish in ${locale}`, 'fixture-publish')}<div class="popup"><div class="popup__trigger-wrap"><button class="popup-button popup-button--default popup-button--size-medium fixture-publish-menu" type="button" aria-label="Publish options"><svg viewBox="0 0 24 24" aria-hidden="true"></svg></button></div></div></div></div>
+    </div><div class="popup doc-controls__popup"><div class="popup__trigger-wrap"><button class="popup-button popup-button--default popup-button--background" type="button" aria-label="More actions"><div class="doc-controls__dots">⋮</div></button></div></div></div>
   </div><div class="doc-controls__divider"></div></div><section class="fixture-fields"><input value="Borin's unsaved text"></section></div></main></body></html>`
 }

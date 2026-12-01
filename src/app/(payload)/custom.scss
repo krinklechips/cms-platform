@@ -279,6 +279,7 @@ body:has(.cms-tenant-nav) {
 
 // The shared, labelled panel control replaces Payload's icon-only toggle.
 .doc-controls:has(.cms-preview-action) {
+  --cms-doc-action-size: 36px;
   #live-preview-toggler { display: none; }
   .doc-controls__value-wrap:last-child { display: none; }
   .doc-controls__wrapper { height: auto; min-height: var(--doc-controls-height); flex-wrap: wrap; row-gap: 0; }
@@ -292,9 +293,17 @@ body:has(.cms-tenant-nav) {
     overflow: visible;
     padding-inline-start: 0;
     &::after { display: none; }
-    > .btn--withPopup { margin-block: 0; }
+    .form-submit > .btn--withPopup { margin-block: 0; }
+    .form-submit .btn,
+    .form-submit .popup-button,
+    .cms-preview-buttons .btn {
+      display: flex;
+      align-items: center;
+      min-block-size: var(--cms-doc-action-size);
+    }
     .cms-preview-buttons .btn { white-space: normal; }
   }
+  .doc-controls__dots { height: var(--cms-doc-action-size); }
 }
 
 .collection-edit:has(.cms-preview-action) {
