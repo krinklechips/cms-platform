@@ -49,6 +49,27 @@ It creates no staff passwords or keys. Never rerun it to refresh staff content.
 `--metadata-only-fixture` is restricted to loopback databases and is only for
 disposable storage-independent tests. It must never be used for the public site.
 
+## Fill existing translations
+
+Use the published English API backup for site document 1 and the reviewed
+website checkout containing the translation files. Run with the explicit CMS
+database, Payload secret and storage environment. Set
+`MEANPACK_LOCALIZATION_ACTOR_ID` to an existing platform administrator's
+numeric user ID.
+
+```sh
+node --import tsx scripts/localize-meanpack.ts \
+  --website-source /path/to/Meanpack \
+  --baseline /path/to/published-en.json \
+  --tenant-id 3 --document-id 1 --actor-id "$MEANPACK_LOCALIZATION_ACTOR_ID"
+```
+
+The default run reports write counts from a read-only transaction. Add
+`--apply` after reviewing the counts. The script rechecks English source and
+related media, refuses unpublished editor changes, and commits the missing
+website and alt text in one transaction. Locale writes run in English, Khmer,
+Chinese order. A repeat run should report zero writes.
+
 ## Migration and verification
 
 `20261102_063727_meanpack_website` adds 40 website/version/locale tables and one
