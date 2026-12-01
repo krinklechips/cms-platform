@@ -1,3 +1,4 @@
+import { meanpackPreviewOrigin } from './meanpack-preview-origin'
 import type { CollectionSlug, LivePreviewConfig, PayloadRequest } from 'payload'
 import { getStatPreviewPath } from './stat-pages'
 import { websiteTextPage } from './website-text'
@@ -139,19 +140,8 @@ async function canPreviewDocument(collection: string, data: Record<string, unkno
 function meanpackPreviewConfig() {
   const tenant = process.env.MEANPACK_TENANT_ID?.trim()
   const secret = process.env.MEANPACK_PREVIEW_SECRET
-  const site = process.env.MEANPACK_SITE_URL?.trim()
-  if (!tenant || !secret?.trim() || !site) return null
-
-  try {
-    const url = new URL(site)
-    const localHTTP = process.env.NODE_ENV === 'development' && url.protocol === 'http:'
-      && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-    if ((url.protocol !== 'https:' && !localHTTP) || url.username || url.password
-      || url.pathname !== '/' || url.search || url.hash) return null
-    return { origin: url.origin, secret, tenant }
-  } catch {
-    return null
-  }
+  const origin = meanpackPreviewOrigin()
+  return tenant && secret?.trim() && origin ? { origin, secret, tenant } : null
 }
 
 export const getPreviewUrl: Exclude<LivePreviewConfig['url'], string | null | undefined> = async ({ data, locale, collectionConfig, req }) => {

@@ -1,3 +1,4 @@
+import { readMeanpackWebsite } from '@/lib/meanpack-workspace-access'
 import React from 'react'
 import { headers as nextHeaders } from 'next/headers'
 import type { Payload, TypedUser } from 'payload'
@@ -7,7 +8,7 @@ import {
 } from './SiteActivityDashboard'
 import { gatherActivity } from '@/lib/site-activity'
 import { getTenantByHost, type TenantBranding } from '@/lib/get-tenant-by-host'
-import { getMeanpackWorkspace, readMeanpackWebsite } from '@/lib/meanpack-workspace'
+import { getMeanpackWorkspace, hasWorkspaceMembership } from '@/lib/meanpack-workspace'
 import { MeanpackDashboard } from './MeanpackDashboard'
 
 /**
@@ -55,6 +56,10 @@ export const PlatformDashboardView: React.FC<ViewProps> = async (props) => {
     hostTenant = await getTenantByHost(payload as Payload, host)
   } catch {
     // Host resolution is best-effort; fall back to the platform view.
+  }
+
+  if (!user?.roles?.includes('super-admin') && !hasWorkspaceMembership(hostTenant, user)) {
+    return <div className="gutter--left gutter--right"><h2>Open your workspace</h2><p>Use your business’s CMS address to open its content. This address has no workspace available to your account.</p></div>
   }
 
   let activity: Awaited<ReturnType<typeof gatherActivity>> = {

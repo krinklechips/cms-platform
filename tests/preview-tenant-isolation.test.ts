@@ -119,7 +119,7 @@ test('actual tenant editors only receive previews for the configured tenant and 
       } finally {
         process.env.DUMMY_SITE_TENANT_ID = roomchangTenant
       }
-      for (const site of ['http://meanpack-preview.example.test', 'https://example.test/api', 'https://example.test/?x=1', 'javascript:alert(1)']) {
+      for (const site of ['http://meanpack-preview.example.test', 'https://example.test/api', 'https://example.test/?x=1', 'javascript:alert(1)', 'https://unrelated.example', 'https://roomchang-sandbox.vercel.app', process.env.DUMMY_SITE_URL!]) {
         process.env.MEANPACK_SITE_URL = site
         assert.equal(await meanpackPreview(owner, websites[1]), null)
       }

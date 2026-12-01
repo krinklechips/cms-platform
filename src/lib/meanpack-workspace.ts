@@ -1,6 +1,5 @@
-import type { Payload, TypedUser } from 'payload'
-import type { MeanpackWebsite } from '../payload-types'
 import type { NavigationGroup } from './navigation-state'
+import { meanpackPreviewOrigin } from './meanpack-preview-origin'
 
 export const MEANPACK_SECTIONS = [
   { key: 'crops', label: 'Crops & products', tabIndex: 4, description: 'Crop names, product descriptions, featured crops and product photos.' },
@@ -20,19 +19,10 @@ export type MeanpackWorkspace = {
   environmentDescription: string
 }
 
-const origin = (value?: string) => {
-  if (!value?.trim()) return undefined
-  try {
-    const url = new URL(value)
-    if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) return undefined
-    return url.origin
-  } catch { return undefined }
-}
-
 export function getMeanpackWorkspace(slug: string | null | undefined, env: Record<string, string | undefined> = process.env): MeanpackWorkspace | null {
   if (slug !== 'meanpack') return null
   return {
-    siteUrl: 'https://meanpack.com', previewUrl: origin(env.MEANPACK_SITE_URL),
+    siteUrl: 'https://meanpack.com', previewUrl: meanpackPreviewOrigin(env),
     environmentLabel: 'Mean Pack workspace',
     environmentDescription: 'Publishing updates the live Mean Pack website. Saved drafts stay private.',
   }
@@ -48,23 +38,16 @@ export function meanpackContentHref(id: string | number, section?: MeanpackSecti
 
 /** Operates only on entries already filtered through Payload's visibility and read permissions. */
 export function meanpackNavigation(groups: NavigationGroup[], id?: string | number, admin = '/admin'): NavigationGroup[] {
-  const items = groups.flatMap(group => group.items).filter(item => item.id === 'nav-meanpack-websites' || item.id === 'nav-media')
+  const items = groups.flatMap(group => group.items).filter(item => (item.id === 'nav-meanpack-websites' && id != null) || item.id === 'nav-media')
     .map(item => item.id === 'nav-meanpack-websites'
       ? { ...item, label: 'Website content', href: id == null ? item.href : meanpackContentHref(id, undefined, admin) }
       : { ...item, label: 'Photos & files' })
   return items.length ? [{ label: 'Mean Pack', items }] : []
 }
 
-type WorkspaceTenant = { id: string | number; slug: string; enabledCollections: string[] }
-
-export async function readMeanpackWebsite(payload: Payload, tenant: WorkspaceTenant, user: TypedUser | null): Promise<MeanpackWebsite | null> {
-  if (tenant.slug !== 'meanpack' || !tenant.enabledCollections.includes('meanpack-websites') || !user) return null
-  try {
-    const { docs } = await payload.find({ collection: 'meanpack-websites', where: { tenant: { equals: tenant.id } },
-      draft: true, fallbackLocale: false, depth: 0, limit: 2, overrideAccess: false, user })
-    if (docs.length !== 1) return null
-    const doc = docs[0]
-    const owner = typeof doc.tenant === 'object' ? doc.tenant?.id : doc.tenant
-    return String(owner) === String(tenant.id) ? doc : null
-  } catch { return null }
+export function hasWorkspaceMembership(tenant: { id: string | number } | null, user: { roles?: string[]; tenants?: { tenant?: unknown }[] | null } | null | undefined) {
+  return Boolean(tenant && user && (user.roles?.includes('super-admin') || user.tenants?.some(row => {
+    const owner = row.tenant && typeof row.tenant === 'object' && 'id' in row.tenant ? row.tenant.id : row.tenant
+    return String(owner) === String(tenant.id)
+  })))
 }

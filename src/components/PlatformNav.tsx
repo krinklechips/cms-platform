@@ -1,3 +1,4 @@
+import { readMeanpackWebsite } from '@/lib/meanpack-workspace-access'
 import React from 'react'
 import Link from 'next/link'
 import { DefaultNav } from '@payloadcms/next/rsc'
@@ -9,7 +10,7 @@ import { TenantNavigation, type TenantNavigationGroup } from './TenantNavigation
 import { PlatformBackLink } from './PlatformBackLink'
 import { withStatPageLinks } from '@/lib/stat-pages'
 import { isCollectionEntitled } from '@/lib/content-collections'
-import { getMeanpackWorkspace, meanpackNavigation, readMeanpackWebsite } from '@/lib/meanpack-workspace'
+import { getMeanpackWorkspace, hasWorkspaceMembership, meanpackNavigation } from '@/lib/meanpack-workspace'
 
 /**
  * Custom admin Nav — three cases:
@@ -109,8 +110,9 @@ export const PlatformNav: React.FC<NavServerProps> = async (props) => {
   const tenantNav = async (visibleCollections: string[], tenant?: TenantBranding | null) => {
     if (!props.payload || !props.i18n || !props.permissions) return <DefaultNav {...props} />
     // Use the same visibility AND read-permission filtering as DefaultNav.
+    const scopedCollections = visibleCollections.filter(slug => slug !== 'meanpack-websites' || tenant?.slug === 'meanpack')
     const groups = groupNavItems([
-      ...props.payload.config.collections.filter((collection) => visibleCollections.includes(collection.slug)).map((entity) => ({ type: EntityType.collection as const, entity })),
+      ...props.payload.config.collections.filter((collection) => scopedCollections.includes(collection.slug)).map((entity) => ({ type: EntityType.collection as const, entity })),
       ...props.payload.config.globals.filter((global) => props.visibleEntities?.globals?.includes(global.slug)).map((entity) => ({ type: EntityType.global as const, entity })),
     ], props.permissions, props.i18n)
     const navigation: TenantNavigationGroup[] = groups.map((group) => ({
@@ -168,6 +170,9 @@ export const PlatformNav: React.FC<NavServerProps> = async (props) => {
     let tenant: TenantBranding | null = null
     if (props.payload && props.visibleEntities?.collections?.includes('meanpack-websites')) {
       try { tenant = await getTenantByHost(props.payload, props.req?.headers?.get('x-forwarded-host') ?? props.req?.headers?.get('host')) } catch { /* existing navigation remains available */ }
+    }
+    if (props.visibleEntities?.collections?.includes('meanpack-websites') && !hasWorkspaceMembership(tenant, props.user)) {
+      return <TenantNavigation groups={[]} environment={{ label: 'Open your workspace', description: 'Use your business’s CMS address to open its content.' }} />
     }
     return tenantNav(props.visibleEntities?.collections ?? [], tenant)
   }

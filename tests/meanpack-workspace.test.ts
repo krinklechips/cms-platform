@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import ts from 'typescript'
 import { gatherActivity } from '../src/lib/site-activity'
 
-const workspace = () => import('../src/lib/meanpack-workspace')
+const workspace = async () => ({ ...await import('../src/lib/meanpack-workspace'), ...await import('../src/lib/meanpack-workspace-access') })
 
 test('Meanpack destinations are tenant-specific and never use Roomchang preview settings', async () => {
   const { getMeanpackWorkspace } = await workspace()
@@ -19,10 +19,11 @@ test('Meanpack destinations are tenant-specific and never use Roomchang preview 
   assert.equal(own.previewUrl, 'https://meanpack-preview.example.test')
   assert.match(own.environmentLabel, /Mean Pack/)
   assert.doesNotMatch(own.environmentDescription, /roomchang|preview only/i)
-  for (const site of ['', 'https://user:password@example.test', 'https://example.test/?secret=x', 'http://example.test', 'https://example.test/path']) {
+  for (const site of ['', 'https://user:password@example.test', 'https://example.test/?secret=x', 'http://example.test', 'https://example.test/path', 'https://unrelated.example', env.DUMMY_SITE_URL, 'https://roomchang-sandbox.vercel.app']) {
     assert.equal(getMeanpackWorkspace('meanpack', { ...env, MEANPACK_SITE_URL: site })!.previewUrl, undefined)
   }
   assert.equal(getMeanpackWorkspace('meanpack', { DUMMY_SITE_URL: env.DUMMY_SITE_URL })!.previewUrl, undefined)
+  assert.equal(getMeanpackWorkspace('meanpack', { NODE_ENV: 'production', MEANPACK_SITE_URL: 'https://meanpack-cms-preview-krinklechips.vercel.app' })!.previewUrl, 'https://meanpack-cms-preview-krinklechips.vercel.app')
 })
 
 test('Meanpack navigation uses only permission-filtered entries and the persisted singleton ID', async () => {
@@ -36,6 +37,7 @@ test('Meanpack navigation uses only permission-filtered entries and the persiste
   assert.deepEqual(result.flatMap(g => g.items).map(x => x.href), ['/manage/collections/meanpack-websites/7', '/manage/collections/media'])
   assert.deepEqual(groups, before)
   assert.deepEqual(meanpackNavigation([], 7), [])
+  assert.deepEqual(meanpackNavigation(groups, undefined).flatMap(g => g.items).map(x => x.id), ['nav-media'])
   assert.equal(meanpackNavigation([{ ...groups[0], items: [groups[0].items[1]] }], 7)[0].items.length, 1)
   const url = new URL(meanpackContentHref(7, 'crops', '/manage', 'kh'), 'https://cms.example.test')
   assert.equal(url.pathname, '/manage/collections/meanpack-websites/7')
@@ -49,7 +51,10 @@ test('workspace reads respect tenant entitlement and editor access and reject fo
   const user = { id: 5 }
   let reads = 0
   let docs: unknown[] = [{ id: 7, tenant: 3 }]
-  const payload = { find: async (args: Record<string, unknown>) => {
+  const { en } = await import('@payloadcms/translations/languages/en')
+  const payload = { config: { admin: { user: 'users' }, i18n: { fallbackLanguage: 'en', supportedLanguages: { en } } },
+    collections: { 'meanpack-websites': { config: { access: { update: () => true } } } },
+    findByID: async () => docs[0], find: async (args: Record<string, unknown>) => {
     reads++
     assert.equal(args.overrideAccess, false)
     assert.equal(args.user, user)

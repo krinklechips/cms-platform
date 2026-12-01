@@ -19,6 +19,7 @@ export const prepareMeanpackPublication: CollectionBeforeOperationHook = ({ oper
   allLanguageRequests.delete(req)
   if ('publishAllLocales' in args && args.publishAllLocales === true) {
     if (operation === 'create') throw new APIError('Save a draft and complete all three languages before publishing them together.', 400)
+    if ((args.data as { _status?: unknown } | undefined)?._status !== 'published' || args.draft === true) throw new APIError('Publish all languages requires an explicit published status and cannot save a draft.', 400)
     allLanguageRequests.add(req)
   }
 }

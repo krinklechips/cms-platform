@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import test from 'node:test'
 import { fixtureLocales, openMeanpackFixture } from './helpers/meanpack-cms-fixture'
 import { gatherActivity } from '../src/lib/site-activity'
+import { readMeanpackWebsite } from '../src/lib/meanpack-workspace-access'
 
 test('native Meanpack publication keeps all three languages renderable and isolates Roomchang', async t => {
   const f = await openMeanpackFixture()
@@ -24,6 +25,18 @@ test('native Meanpack publication keeps all three languages renderable and isola
       data: { alt: { en: 'English image', kh: 'Khmer image', cn: value } } })
   }
   try {
+    await t.test('ambiguous or conflicting all-language intent cannot unpublish the parent or change drafts', async () => {
+      const publicBefore = await publicDocs()
+      const draftsBefore = await Promise.all(fixtureLocales.map(locale => read(locale)))
+      for (const conflict of [{}, { _status: 'draft' }, { _status: 'published', draft: true }]) {
+        const { draft, ...data } = conflict as { draft?: boolean; _status?: string }
+        await assert.rejects(() => cms.update({ collection: 'meanpack-websites', id: f.website.id,
+          user: editor, overrideAccess: false, locale: 'en', publishAllLocales: true, draft,
+          data: { ...data, _editorialRevision: draftsBefore[0]._editorialRevision } as never }), /explicit.*publish|publish.*explicit/i)
+        assert.deepEqual(await publicDocs(), publicBefore)
+        assert.deepEqual(await Promise.all(fixtureLocales.map(locale => read(locale))), draftsBefore)
+      }
+    })
     for (const locale of fixtureLocales) {
       const initial = await read(locale, false)
       assert.ok(initial.copy?.homeTitle)
@@ -117,5 +130,15 @@ test('native Meanpack publication keeps all three languages renderable and isola
       assert.equal((await read('cn', false)).copy!.homeTitle, 'Chinese draft stays private')
     })
     assert.deepEqual(await cms.findByID({ collection: 'pages', id: f.control.id, locale: 'all', depth: 0 }), control)
+    await t.test('workspace editing shortcuts require document update permission on the persisted parent', async () => {
+      assert.ok(await readMeanpackWebsite(cms, { ...f.meanpack, enabledCollections: ['meanpack-websites'] }, editor))
+      const access = cms.collections['meanpack-websites'].config.access.update
+      try {
+        cms.collections['meanpack-websites'].config.access.update = () => false
+        assert.equal(await readMeanpackWebsite(cms, { ...f.meanpack, enabledCollections: ['meanpack-websites'] }, editor), null)
+      } finally { cms.collections['meanpack-websites'].config.access.update = access }
+      await cms.db.updateOne({ collection: 'meanpack-websites', id: f.website.id, data: { tenant: f.roomchang.id } })
+      assert.equal(await readMeanpackWebsite(cms, { ...f.meanpack, enabledCollections: ['meanpack-websites'] }, editor), null)
+    })
   } finally { await f.close() }
 })
