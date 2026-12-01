@@ -288,6 +288,15 @@ export interface MeanpackWebsite {
     privacyTitle: string;
     privacyBody: string;
   };
+  ui?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
   contact: {
     phone: string;
     email: string;
@@ -4354,6 +4363,7 @@ export interface MeanpackWebsitesSelect<T extends boolean = true> {
         privacyTitle?: T;
         privacyBody?: T;
       };
+  ui?: T;
   contact?:
     | T
     | {

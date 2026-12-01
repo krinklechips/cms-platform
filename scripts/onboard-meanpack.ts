@@ -60,7 +60,7 @@ async function main() {
   if (!tenant.logo) await payload.update({ collection: 'tenants', id: tenant.id, data: { logo }, overrideAccess: true, user: staff })
   const doc = await payload.create({ collection: 'meanpack-websites', data: {
     tenant: tenant.id, name: 'Mean Pack website', _status: 'published', contact: content.contact, identity: content.identity,
-    copy: content.copy, logo, scenes, media, products, processStages: content.processStages, ...content.lists, routeSteps: content.routeSteps,
+    copy: content.copy, ui: content.ui, logo, scenes, media, products, processStages: content.processStages, ...content.lists, routeSteps: content.routeSteps,
   }, locale: 'en', draft: false, overrideAccess: true, user: staff })
   console.log(JSON.stringify({ tenantId: tenant.id, documentId: doc.id, importedMedia: assets.size, galleryEntries: media.length, crops: products.length, editor: `https://meanpack.serviettelab.com/admin/collections/meanpack-websites/${doc.id}` }))
   await Promise.race([payload.destroy(), new Promise(resolve => setTimeout(resolve, 2000))])

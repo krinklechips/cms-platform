@@ -45,6 +45,13 @@ test('custom validators preserve required links and native phase count validatio
   assert.notEqual(await phases.validate([] as never, options as never), true)
 })
 
+test('shared website text uses a locale-scoped field and the Mean Pack editor', () => {
+  const ui = fieldAt('ui')
+  assert.ok(ui.type === 'json')
+  assert.equal(ui.localized, true)
+  assert.equal(ui.admin?.components?.Field, '/components/MeanpackInterfaceFields#MeanpackInterfaceFields')
+})
+
 test('Mean Pack references enforce owner and media kind, including same-ID gallery kind changes', async () => {
   async function guard(path: string, mime: string, owner = 3, kind = 'photo') {
     const field = fieldAt(path)

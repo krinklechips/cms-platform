@@ -1,5 +1,7 @@
-import { validations, type ArrayField, type CollectionConfig, type Field, type TextField, type UploadField } from 'payload'
+import { APIError, ValidationError, validations, type ArrayField, type CollectionConfig, type Field, type TextField, type UploadField } from 'payload'
+import type { MeanpackWebsite } from '../payload-types'
 import copyKeys from './meanpack-copy-keys.json'
+import { validateMeanpackInterface } from './meanpack-interface'
 
 const text = (name: string, localized = false): TextField => ({ name, type: 'text', localized })
 const description: Field = { name: 'description', type: 'textarea', localized: true }
@@ -36,19 +38,34 @@ export const MeanpackWebsites: CollectionConfig = {
     components: { edit: { PublishButton: '/components/PublishWebsiteButton#PublishWebsiteButton' } },
     description: 'Edit the Mean Pack website here. Save a draft to review changes; Publish makes them visible on the website within one minute.' },
   access: { read: () => true },
-  hooks: { beforeValidate: [({ data, originalDoc }) => {
-    const phases = data?.phases ?? originalDoc?.phases
-    const stages = data?.processStages ?? originalDoc?.processStages
-    if (Array.isArray(phases) && Array.isArray(stages)) {
-      const ids = new Set(phases.map(row => row.slug))
-      if (stages.some(row => !ids.has(row.phase))) throw new Error('Every process stage must belong to a phase on this website. Move its stages before removing a phase.')
-    }
-    return data
-  }] },
+  hooks: {
+    beforeOperation: [({ args, operation }) => {
+      if ((operation === 'create' || operation === 'update') && 'publishAllLocales' in args && args.publishAllLocales === true) {
+        throw new APIError('Publish one content language at a time.', 400)
+      }
+    }],
+    beforeValidate: [({ data, originalDoc }) => {
+      if (data && Object.hasOwn(data, 'ui')) {
+        const result = validateMeanpackInterface(data.ui)
+        if (result !== true) throw new ValidationError({ errors: [{ path: 'ui', message: result }] })
+      }
+      const phases = data?.phases ?? originalDoc?.phases
+      const stages = data?.processStages ?? originalDoc?.processStages
+      if (Array.isArray(phases) && Array.isArray(stages)) {
+        const ids = new Set(phases.map(row => row.slug))
+        if (stages.some(row => !ids.has(row.phase))) throw new Error('Every process stage must belong to a phase on this website. Move its stages before removing a phase.')
+      }
+      return data
+    }],
+  },
   fields: [
     { name: 'name', type: 'text', required: true, defaultValue: 'Mean Pack website' },
     { type: 'tabs', tabs: [
       { label: 'Page text', fields: [{ name: 'copy', type: 'group', fields: copyFields }] },
+      { label: 'Shared website text', fields: [{ name: 'ui', label: 'Shared website text', type: 'json', localized: true,
+        validate: (value, { data }) => validateMeanpackInterface(value, (data as Partial<MeanpackWebsite> | undefined)?._status === 'published'),
+        admin: { components: { Field: '/components/MeanpackInterfaceFields#MeanpackInterfaceFields' } },
+      }] },
       { label: 'Contact & identity', fields: [
         { name: 'contact', type: 'group', fields: [{ ...text('phone'), required: true }, { name: 'email', type: 'email', required: true },
           ...['whatsapp', 'telegram', 'facebook', 'googleMaps'].map(name => ({ name, type: 'text' as const, required: true,

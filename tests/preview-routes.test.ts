@@ -80,8 +80,8 @@ const routes: [string, Record<string, unknown>, string][] = [
 test('all and only website-content editors share the default-open preview and publishing control', async () => {
   const resolved = await config
   assert.equal(resolved.admin.livePreview?.openByDefault, true)
-  const expected = new Set(routes.map(([slug]) => slug))
-  assert.equal(expected.size, 29)
+  const expected = new Set([...routes.map(([slug]) => slug), 'meanpack-websites'])
+  assert.equal(expected.size, 30)
   assert.deepEqual(new Set(resolved.admin.livePreview?.collections), expected)
   for (const collection of resolved.collections) {
     const controls = collection.admin?.components?.edit?.beforeDocumentControls ?? []

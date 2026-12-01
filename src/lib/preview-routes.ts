@@ -3,6 +3,7 @@ import { getStatPreviewPath } from './stat-pages'
 import { websiteTextPage } from './website-text'
 
 export const PREVIEW_COLLECTIONS = [
+  'meanpack-websites',
   'pages',
   'services',
   'doctors',
@@ -112,32 +113,60 @@ const tenantID = (value: unknown): string | null => {
     ? String(id) : null
 }
 
-async function canPreviewDocument(collection: string, data: Record<string, unknown>, req: PayloadRequest | undefined, locale: 'en' | 'kh' | 'cn') {
-  // The single configured site/credential is a capability for ONE tenant, not
-  // a platform-wide fallback. New tenants need their own reviewed integration.
-  const configuredTenant = process.env.DUMMY_SITE_TENANT_ID?.trim()
+async function canPreviewDocument(collection: string, data: Record<string, unknown>, req: PayloadRequest | undefined, locale: 'en' | 'kh' | 'cn', configuredTenant: string | undefined) {
   const actor = req?.user as { roles?: string[]; tenants?: { tenant?: unknown }[] } | null | undefined
   const id = tenantID(data.id)
   if (!configuredTenant || !actor || !req?.payload || !id || !PREVIEW_COLLECTIONS.includes(collection)) return false
   if (!actor.roles?.includes('super-admin') && !actor.tenants?.some(row => tenantID(row.tenant) === configuredTenant)) return false
   try {
-    const readReq = Object.assign(Object.create(req), req, { context: { ...req.context }, fallbackLocale: false })
-    const saved = await req.payload.findByID({
-      collection: collection as CollectionSlug, id,
-      req: readReq, user: req.user, overrideAccess: false, disableErrors: true,
-      locale, fallbackLocale: false, draft: true, depth: 0, select: { tenant: true },
-    })
-    // Form data (including populated relationships) is never proof of ownership.
-    return tenantID((saved as { tenant?: unknown } | null)?.tenant) === configuredTenant
+    // Form relationships are untrusted. Mean Pack's singleton preview also
+    // requires the persisted parent and latest version to agree on ownership.
+    for (const draft of collection === 'meanpack-websites' ? [false, true] : [true]) {
+      const readReq = Object.assign(Object.create(req), req, { context: { ...req.context }, fallbackLocale: false })
+      const saved = await req.payload.findByID({
+        collection: collection as CollectionSlug, id,
+        req: readReq, user: req.user, overrideAccess: false, disableErrors: true,
+        locale, fallbackLocale: false, draft, depth: 0, select: { tenant: true },
+      })
+      if (tenantID((saved as { tenant?: unknown } | null)?.tenant) !== configuredTenant) return false
+    }
+    return true
   } catch {
     return false
+  }
+}
+
+function meanpackPreviewConfig() {
+  const tenant = process.env.MEANPACK_TENANT_ID?.trim()
+  const secret = process.env.MEANPACK_PREVIEW_SECRET
+  const site = process.env.MEANPACK_SITE_URL?.trim()
+  if (!tenant || !secret?.trim() || !site) return null
+
+  try {
+    const url = new URL(site)
+    const localHTTP = process.env.NODE_ENV === 'development' && url.protocol === 'http:'
+      && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+    if ((url.protocol !== 'https:' && !localHTTP) || url.username || url.password
+      || url.pathname !== '/' || url.search || url.hash) return null
+    return { origin: url.origin, secret, tenant }
+  } catch {
+    return null
   }
 }
 
 export const getPreviewUrl: Exclude<LivePreviewConfig['url'], string | null | undefined> = async ({ data, locale, collectionConfig, req }) => {
   const loc = locale?.code === 'kh' || locale?.code === 'cn' ? locale.code : 'en'
   const collection = collectionConfig?.slug ?? ''
-  if (!await canPreviewDocument(collection, data ?? {}, req, loc)) return null
+  if (collection === 'meanpack-websites') {
+    const config = meanpackPreviewConfig()
+    if (!config || (locale?.code && locale.code !== loc)
+      || !await canPreviewDocument(collection, data ?? {}, req, loc, config.tenant)) return null
+    const url = new URL('/api/preview', config.origin)
+    url.searchParams.set('secret', config.secret)
+    url.searchParams.set('redirect', `/${loc}`)
+    return url.href
+  }
+  if (!await canPreviewDocument(collection, data ?? {}, req, loc, process.env.DUMMY_SITE_TENANT_ID?.trim())) return null
   const slug = typeof data?.slug === 'string' ? encodeURIComponent(data.slug.trim()) : ''
   const pages: Record<string, string | null> = {
     services: slug ? `/services/${slug}` : '/services',

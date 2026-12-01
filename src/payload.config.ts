@@ -128,9 +128,7 @@ export default buildConfig({
     meta: {
       titleSuffix: ' · Serviette CMS',
     },
-    // Live Preview: edit a service and watch the REAL site render update
-    // beside the form — the dummy roomchang instance (CONTENT_SOURCE=payload,
-    // :3200) refreshes on save. CMS locales match the site's en/kh/cn routes.
+    // Website previews read saved drafts using each site's tenant-scoped configuration.
     livePreview: {
       // PublishingStatus normalizes old per-collection panel preferences.
       openByDefault: true,
