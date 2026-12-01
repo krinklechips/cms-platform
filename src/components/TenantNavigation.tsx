@@ -7,9 +7,10 @@ import { isNavigationItemActive, type NavigationGroup } from '@/lib/navigation-s
 
 export type TenantNavigationGroup = NavigationGroup
 
-export const TenantNavigation = ({ groups, footer }: {
+export const TenantNavigation = ({ groups, footer, environment }: {
   groups: TenantNavigationGroup[]
   footer?: React.ReactNode
+  environment?: { label: string; description: string }
 }) => {
   const pathname = usePathname()
   const search = useSearchParams().toString()
@@ -19,7 +20,7 @@ export const TenantNavigation = ({ groups, footer }: {
     <aside id="cms-tenant-navigation" className={`nav cms-tenant-nav${navOpen ? ' nav--nav-open' : ''}${hydrated ? ' nav--nav-hydrated' : ''}${shouldAnimate ? ' nav--nav-animate' : ''}`} inert={!navOpen || undefined}>
       <div className="nav__scroll" ref={navRef}>
         <nav className="nav__wrap" aria-label="Website content">
-          <p className="cms-nav-environment" title="CMS publishing updates the preview website, not roomchang.com.">Preview workspace</p>
+          <p className="cms-nav-environment" title={environment?.description ?? 'CMS publishing updates the preview website, not roomchang.com.'}>{environment?.label ?? 'Preview workspace'}</p>
           <Link className="cms-overview-link" href="/admin" prefetch={false} aria-current={pathname === '/admin' ? 'page' : undefined}>Overview</Link>
           {groups.map((group) => {
             const active = group.items.some((item) => isActive(item.href))

@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { headers as nextHeaders } from 'next/headers'
 import type { Payload } from 'payload'
 import { getTenantByHost } from '@/lib/get-tenant-by-host'
+import { getMeanpackWorkspace } from '@/lib/meanpack-workspace'
 
 /**
  * Tenant identity for the shared workspace header. Resolve branding here,
@@ -28,6 +29,7 @@ export const TenantNavBanner: React.FC<ServerProps> = async ({ payload, user }) 
   let name: string | null = null
   let logoUrl: string | null = null
   let isRoomchang = false
+  let workspace = null as ReturnType<typeof getMeanpackWorkspace>
 
   try {
     const h = await nextHeaders()
@@ -38,6 +40,7 @@ export const TenantNavBanner: React.FC<ServerProps> = async ({ payload, user }) 
         name = hostTenant.name
         logoUrl = hostTenant.logoUrl
         isRoomchang = hostTenant.slug === 'roomchang'
+        workspace = getMeanpackWorkspace(hostTenant.slug)
       }
     }
   } catch {
@@ -63,7 +66,7 @@ export const TenantNavBanner: React.FC<ServerProps> = async ({ payload, user }) 
             <strong>{isRoomchang ? 'Roomchang' : name}</strong>
           </span>
         </Link>
-        <span className="tenant-identity__environment" title="CMS publishing updates the preview website, not roomchang.com.">Preview workspace</span>
+        <span className="tenant-identity__environment" title={workspace?.environmentDescription ?? 'CMS publishing updates the preview website, not roomchang.com.'}>{workspace?.environmentLabel ?? 'Preview workspace'}</span>
       </div>
     </>
   )

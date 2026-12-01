@@ -3,12 +3,13 @@ import Link from 'next/link'
 import { DefaultNav } from '@payloadcms/next/rsc'
 import { EntityType, groupNavItems } from '@payloadcms/ui/shared'
 import { getTranslation } from '@payloadcms/translations'
-import type { Payload } from 'payload'
-import { getTenantByHost, normalizeHost } from '@/lib/get-tenant-by-host'
+import type { Payload, TypedUser } from 'payload'
+import { getTenantByHost, normalizeHost, type TenantBranding } from '@/lib/get-tenant-by-host'
 import { TenantNavigation, type TenantNavigationGroup } from './TenantNavigation'
 import { PlatformBackLink } from './PlatformBackLink'
 import { withStatPageLinks } from '@/lib/stat-pages'
 import { isCollectionEntitled } from '@/lib/content-collections'
+import { getMeanpackWorkspace, meanpackNavigation, readMeanpackWebsite } from '@/lib/meanpack-workspace'
 
 /**
  * Custom admin Nav — three cases:
@@ -105,7 +106,7 @@ const LINKS: [string, string][] = [
 
 export const PlatformNav: React.FC<NavServerProps> = async (props) => {
   const isSuperAdmin = Boolean(props.user?.roles?.includes('super-admin'))
-  const tenantNav = (visibleCollections: string[]) => {
+  const tenantNav = async (visibleCollections: string[], tenant?: TenantBranding | null) => {
     if (!props.payload || !props.i18n || !props.permissions) return <DefaultNav {...props} />
     // Use the same visibility AND read-permission filtering as DefaultNav.
     const groups = groupNavItems([
@@ -120,12 +121,18 @@ export const PlatformNav: React.FC<NavServerProps> = async (props) => {
         id: `nav-${entity.slug}`,
       })),
     }))
-    return <TenantNavigation groups={withStatPageLinks(navigation, props.payload.config.routes.admin)} footer={<PlatformBackLink payload={props.payload} user={props.user} />} />
+    const workspace = getMeanpackWorkspace(tenant?.slug)
+    const website = workspace && tenant && visibleCollections.includes('meanpack-websites')
+      ? await readMeanpackWebsite(props.payload, tenant, props.user as TypedUser) : null
+    return <TenantNavigation groups={workspace ? meanpackNavigation(navigation, website?.id, props.payload.config.routes.admin)
+      : withStatPageLinks(navigation, props.payload.config.routes.admin)}
+      environment={workspace ? { label: workspace.environmentLabel, description: workspace.environmentDescription } : undefined}
+      footer={<PlatformBackLink payload={props.payload} user={props.user} />} />
   }
 
   // Super-admin on a tenant's own domain → give them that tenant's workspace.
   if (isSuperAdmin) {
-    let hostTenant: { name: string; enabledCollections: string[] } | null = null
+    let hostTenant: TenantBranding | null = null
     try {
       const host = normalizeHost(
         props.req?.headers?.get('x-forwarded-host') ?? props.req?.headers?.get('host'),
@@ -153,12 +160,16 @@ export const PlatformNav: React.FC<NavServerProps> = async (props) => {
       // second sidebar panel, covers the nav-collapse chevron, and pushes the
       // main content area out of view. Branding now belongs to the separate
       // shared header slot; platform navigation remains inside this nav.
-      return tenantNav(scopedProps.visibleEntities?.collections ?? [])
+      return tenantNav(scopedProps.visibleEntities?.collections ?? [], hostTenant)
     }
   }
 
   if (!isSuperAdmin) {
-    return tenantNav(props.visibleEntities?.collections ?? [])
+    let tenant: TenantBranding | null = null
+    if (props.payload && props.visibleEntities?.collections?.includes('meanpack-websites')) {
+      try { tenant = await getTenantByHost(props.payload, props.req?.headers?.get('x-forwarded-host') ?? props.req?.headers?.get('host')) } catch { /* existing navigation remains available */ }
+    }
+    return tenantNav(props.visibleEntities?.collections ?? [], tenant)
   }
 
   return (

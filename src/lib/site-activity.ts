@@ -27,9 +27,10 @@ const agoText = (iso: string): string => {
   return days < 30 ? `${days} day${days === 1 ? '' : 's'} ago` : iso.slice(0, 10)
 }
 
-export const gatherActivity = async (payload: Payload, tenantId: number | string, user: TypedUser | null) => {
+export const gatherActivity = async (payload: Payload, tenantId: number | string, user: TypedUser | null,
+  collections: readonly (typeof CONTENT_COLLECTION_SLUGS)[number][] = CONTENT_COLLECTION_SLUGS) => {
   if (!user) return { recent: [] as RecentDoc[], unpublished: [] as UnpublishedDoc[], unpublishedTotal: 0, incomplete: true }
-  const slugs = CONTENT_COLLECTION_SLUGS.filter((slug) =>
+  const slugs = collections.filter((slug) =>
     Boolean(payload.collections[slug as CollectionSlug]?.config.versions?.drafts),
   )
   let incomplete = false

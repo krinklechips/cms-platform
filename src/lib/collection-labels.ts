@@ -15,6 +15,10 @@ import type { CollectionConfig } from 'payload'
 type LabelEntry = { singular: string; plural: string; description: string }
 
 export const COLLECTION_LABELS: Record<string, LabelEntry> = {
+  'meanpack-websites': {
+    singular: 'Mean Pack website', plural: 'Mean Pack website',
+    description: 'Crops, packing processes, quality, orchard media and business contact details. Save a draft to review; Publish updates the live Mean Pack website within one minute.',
+  },
   'pages': {
     singular: "Page",
     plural: "Custom Pages",

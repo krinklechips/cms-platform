@@ -7,6 +7,8 @@ import {
 } from './SiteActivityDashboard'
 import { gatherActivity } from '@/lib/site-activity'
 import { getTenantByHost, type TenantBranding } from '@/lib/get-tenant-by-host'
+import { getMeanpackWorkspace, readMeanpackWebsite } from '@/lib/meanpack-workspace'
+import { MeanpackDashboard } from './MeanpackDashboard'
 
 /**
  * Dashboard VIEW override (admin.components.views.dashboard.Component).
@@ -57,6 +59,15 @@ export const PlatformDashboardView: React.FC<ViewProps> = async (props) => {
 
   let activity: Awaited<ReturnType<typeof gatherActivity>> = {
     recent: [], unpublished: [], unpublishedTotal: 0, incomplete: true,
+  }
+  const workspace = getMeanpackWorkspace(hostTenant?.slug)
+  if (workspace && hostTenant && payload) {
+    const website = await readMeanpackWebsite(payload as Payload, hostTenant, user)
+    if (website) {
+      try { activity = await gatherActivity(payload as Payload, hostTenant.id, user, ['meanpack-websites']) } catch { /* display the existing incomplete state */ }
+    }
+    return <MeanpackDashboard workspace={workspace} tenantName={hostTenant.name} websiteId={website?.id}
+      adminRoute={(payload as Payload).config.routes.admin} {...activity} />
   }
   if (payload && hostTenant) {
     try {
