@@ -2,8 +2,8 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
-import type { PostgresAdapter } from '@payloadcms/db-postgres'
-import { BasePayload, createLocalReq, type Payload } from 'payload'
+import { sql, type PostgresAdapter } from '@payloadcms/db-postgres'
+import { BasePayload, createLocalReq, type FieldHook, type Payload, type PayloadRequest } from 'payload'
 import type { Media, User } from '../src/payload-types'
 import { lockEditorialDocument } from '../src/lib/editorial-lock'
 import {
@@ -16,6 +16,81 @@ const websitePath = 'src/content'
 
 type Inputs = { baseline: unknown; seeds: Record<Locale, unknown> }
 type Options = { cms: Payload; actor: User; inputs: Inputs; transactionID: number | string; apply: boolean }
+type StoredMedia = {
+  id: number
+  url: string | null
+  metadata: string
+  localesReferenced: boolean
+  locales: { _locale: Locale; _parent_id: number; alt: string }[]
+}
+
+const failedPools = new WeakSet<Payload>()
+const mediaURLByRequest = new WeakMap<PayloadRequest, Pick<StoredMedia, 'id' | 'url'>>()
+
+const preserveMediaURL: FieldHook = ({ operation, originalDoc, req, value }) => {
+  const stored = mediaURLByRequest.get(req)
+  if (!stored) return value
+  requireLocalization(operation === 'update' && originalDoc?.id === stored.id && !req.file, 'media_url_scope_mismatch')
+  return stored.url
+}
+
+function requireHealthyPool(cms: Payload): void {
+  requireLocalization(!failedPools.has(cms), 'database_pool_unavailable')
+}
+
+async function readStoredMedia(cms: Payload, transactionID: string | number, ids: number[]): Promise<StoredMedia[]> {
+  const db = cms.db as unknown as PostgresAdapter
+  const session = db.sessions?.[transactionID]
+  requireLocalization(session?.db && 'execute' in session.db, 'requires_postgres_transaction')
+  const schemaName = db.schemaName ?? 'public'
+  const schema = sql.identifier(schemaName)
+  const result = await session.db.execute(sql`
+    SELECT m.id, m.url, (to_jsonb(m) - 'updated_at')::text AS metadata,
+      EXISTS (
+        SELECT 1 FROM pg_catalog.pg_constraint fk
+        JOIN pg_catalog.pg_class c ON c.oid = fk.confrelid
+        JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+        WHERE fk.contype = 'f' AND n.nspname = ${schemaName} AND c.relname = 'media_locales'
+      ) AS "localesReferenced",
+      COALESCE((
+        SELECT jsonb_agg(to_jsonb(l) - 'id' ORDER BY l._locale)
+        FROM ${schema}.media_locales l WHERE l._parent_id = m.id
+      ), '[]'::jsonb) AS locales
+    FROM ${schema}.media m
+    WHERE m.tenant_id = ${meanpack.tenant} AND m.id IN (${sql.join(ids.map(id => sql`${id}`), sql`, `)})
+    ORDER BY m.id
+  `)
+  const media = result.rows as StoredMedia[]
+  requireLocalization(media.length === ids.length && media.every((row, index) => row.id === ids[index] &&
+    typeof row.metadata === 'string' && (row.url === null || typeof row.url === 'string')), 'media_storage_snapshot_unavailable')
+  requireLocalization(media.every(row => row.localesReferenced === false), 'media_locale_foreign_reference')
+  return media
+}
+
+function assertStoredMedia(
+  before: StoredMedia,
+  after: StoredMedia,
+  translations: ReadonlyMap<Locale, ReadonlyMap<number, string>>,
+): void {
+  requireLocalization(after.metadata === before.metadata, 'media_storage_write_verification')
+  // The native adapter regenerates private locale-row IDs. Verify the persisted owner, locale and field values.
+  const prior = new Map(before.locales.map(row => [row._locale, row]))
+  const actual = new Map(after.locales.map(row => [row._locale, row]))
+  requireLocalization(actual.size === after.locales.length && actual.size <= locales.length, 'media_locale_write_verification')
+  for (const locale of locales) {
+    const original = prior.get(locale)
+    const saved = actual.get(locale)
+    const alt = translations.get(locale)?.get(before.id)
+    if (original) {
+      const expected = alt === undefined ? original : { ...original, alt }
+      requireLocalization(isDeepStrictEqual(saved, expected), 'media_locale_write_verification')
+    } else if (alt === undefined) {
+      requireLocalization(saved === undefined, 'media_locale_write_verification')
+    } else {
+      requireLocalization(isDeepStrictEqual(saved, { _locale: locale, _parent_id: before.id, alt }), 'media_locale_write_verification')
+    }
+  }
+}
 
 async function json(path: string, code: string): Promise<unknown> {
   try { return JSON.parse(await readFile(path, 'utf8')) } catch { throw new LocalizationError(code) }
@@ -41,8 +116,18 @@ export async function openLocalizationPayload(): Promise<Payload> {
   const config = await app
   // The app's Postgres adapter uses the shared verified TLS connection helper.
   requireLocalization(config.db.name === 'postgres', 'requires_postgres')
+  const collections = config.collections.map(collection => collection.slug === 'media' ? {
+    ...collection,
+    fields: collection.fields.map(field => field.type === 'text' && field.name === 'url' ? {
+      ...field, hooks: { ...field.hooks, beforeChange: [...(field.hooks?.beforeChange ?? []), preserveMediaURL] },
+    } : field),
+  } : collection)
   const cms = await new BasePayload().init({
-    config: { ...config, logger: { options: { level: 'silent' } } as typeof config.logger, typescript: { ...config.typescript, autoGenerate: false } },
+    config: {
+      ...config, collections, telemetry: false,
+      logger: { options: { level: 'silent' } } as typeof config.logger,
+      typescript: { ...config.typescript, autoGenerate: false },
+    },
     disableOnInit: true, disableDBConnect: true,
   })
   const db = cms.db as unknown as PostgresAdapter
@@ -52,6 +137,8 @@ export async function openLocalizationPayload(): Promise<Payload> {
   db.prodMigrations = undefined
   // Use the same shared TLS options without the adapter's long-lived reconnect client.
   const pool = new db.pg.Pool(db.poolOptions)
+  // pg attaches the client to idle errors. Keep the instance failure without the error or client.
+  pool.on('error', () => { failedPools.add(cms) })
   db.pool = pool
   const destroy = db.destroy?.bind(db)
   db.destroy = async () => {
@@ -60,9 +147,11 @@ export async function openLocalizationPayload(): Promise<Payload> {
   try {
     await pool.query('SELECT 1')
     await db.connect()
+    requireHealthyPool(cms)
     return cms
   } catch {
     await cms.destroy().catch(() => {})
+    requireHealthyPool(cms)
     throw new LocalizationError('database_connection_failed')
   }
 }
@@ -82,6 +171,7 @@ async function safeWrite<T>(code: string, write: () => Promise<T>): Promise<T> {
 }
 
 export async function localizeMeanpack({ cms, actor, inputs, transactionID, apply }: Options) {
+  requireHealthyPool(cms)
   requireLocalization(cms.db.name === 'postgres' && typeof transactionID !== 'undefined', 'requires_postgres_transaction')
   requireLocalization(actor.roles.includes('super-admin'), 'requires_existing_editorial_admin')
   const user = { ...actor, collection: 'users' as const }
@@ -143,8 +233,6 @@ export async function localizeMeanpack({ cms, actor, inputs, transactionID, appl
     websiteFields: planned.reduce((count, { website }) => count + website.fields, 0),
     mediaWrites: planned.reduce((count, { media }) => count + media.length, 0),
   }
-  if (!apply || (!totals.websiteWrites && !totals.mediaWrites)) return totals
-
   if (totals.websiteWrites) {
     const versionConfig = cms.collections[collection].config.versions
     requireLocalization(versionConfig && versionConfig.drafts, 'requires_versioned_website')
@@ -152,6 +240,11 @@ export async function localizeMeanpack({ cms, actor, inputs, transactionID, appl
     // Payload stores a publication and a snapshot for each locale and trims old versions at this limit.
     requireLocalization(!versionConfig.maxPerDoc || totalDocs + 2 * totals.websiteWrites <= versionConfig.maxPerDoc, 'would_trim_website_history')
   }
+
+  const storedMedia = totals.mediaWrites ? await readStoredMedia(cms, transactionID, mediaIDs) : []
+  requireHealthyPool(cms)
+  if (!apply || (!totals.websiteWrites && !totals.mediaWrites)) return totals
+  const storedByID = new Map(storedMedia.map(row => [row.id, row]))
 
   for (const { locale, website, media } of planned) {
     if (website.fields) {
@@ -167,8 +260,13 @@ export async function localizeMeanpack({ cms, actor, inputs, transactionID, appl
     for (const { id, alt } of media) {
       const fresh = await readMedia(id, locale)
       const _editorialRevision = revision(fresh._editorialRevision)
+      const stored = storedByID.get(id)
+      requireLocalization(stored, 'media_storage_snapshot_unavailable')
+      const req = await createLocalReq({ ...options, locale, req: request() }, cms)
+      // The storage plugin derives a URL on every native update. Retain the persisted URL for these alt-only writes.
+      mediaURLByRequest.set(req, stored)
       await safeWrite(`media_${locale}_alt_update_failed`, () => cms.update({
-        ...options, collection: 'media', id, locale, overrideLock: false, req: request(), data: { alt, _editorialRevision },
+        ...options, collection: 'media', id, locale, overrideLock: false, req, data: { alt, _editorialRevision },
       }))
     }
   }
@@ -184,6 +282,12 @@ export async function localizeMeanpack({ cms, actor, inputs, transactionID, appl
       requireLocalization(isDeepStrictEqual(stableMedia(after), expected), 'media_write_verification')
     }
   }
+  if (storedMedia.length) {
+    const after = await readStoredMedia(cms, transactionID, mediaIDs)
+    const translations = new Map(planned.map(({ locale, media }) => [locale, new Map(media.map(({ id, alt }) => [id, alt]))]))
+    storedMedia.forEach((before, index) => assertStoredMedia(before, after[index], translations))
+  }
+  requireHealthyPool(cms)
   return totals
 }
 
@@ -222,6 +326,7 @@ async function main(argv: string[]): Promise<void> {
     try {
       const actor = await cms.findByID({ collection: 'users', id: args.actorID, depth: 0, req: { transactionID: tx } })
       const summary = await localizeMeanpack({ cms, actor, transactionID: tx, inputs, apply })
+      requireHealthyPool(cms)
       if (apply) await safeWrite('commit_outcome_unknown', () => cms.db.commitTransaction(tx))
       else await cms.db.rollbackTransaction(tx)
       return summary
@@ -230,8 +335,9 @@ async function main(argv: string[]): Promise<void> {
       throw error
     }
   }
+  let summary: Awaited<ReturnType<typeof run>>
   try {
-    const summary = await run(args.apply)
+    summary = await run(args.apply)
     if (args.apply && (summary.websiteWrites || summary.mediaWrites)) {
       // The native adapter can absorb a failed COMMIT. Check from a new read-only transaction.
       await safeWrite('commit_outcome_unknown', async () => {
@@ -239,10 +345,11 @@ async function main(argv: string[]): Promise<void> {
         requireLocalization(!remaining.websiteWrites && !remaining.mediaWrites, 'commit_outcome_unknown')
       })
     }
-    console.log(JSON.stringify({ mode: args.apply ? 'apply' : 'dry-run', tenantId: meanpack.tenant, documentId: meanpack.document, ...summary }))
   } finally {
     await cms.destroy()
   }
+  requireHealthyPool(cms)
+  console.log(JSON.stringify({ mode: args.apply ? 'apply' : 'dry-run', tenantId: meanpack.tenant, documentId: meanpack.document, ...summary }))
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

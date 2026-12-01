@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { isDeepStrictEqual } from 'node:util'
 import copyKeys from '../src/collections/meanpack-copy-keys.json'
 import englishUI from '../src/collections/meanpack-interface-copy.json'
 
@@ -121,18 +122,116 @@ test('maps alt seed filenames to only owned media and preserves existing alt val
 })
 
 const rehearsalEnvironment = process.env.MEANPACK_LOCALIZATION_REHEARSAL_ENV
+
+function parseRehearsalEnvironment(raw: string): Record<string, string> {
+  let config: unknown
+  try {
+    config = JSON.parse(raw)
+  } catch {
+    throw new Error('invalid_rehearsal_environment')
+  }
+  if (!config || typeof config !== 'object' || Array.isArray(config) ||
+      !Object.values(config).every(value => typeof value === 'string')) {
+    throw new Error('invalid_rehearsal_environment')
+  }
+  const environment = config as Record<string, string>
+  try {
+    const uri = new URL(environment.DATABASE_URI)
+    const database = decodeURIComponent(uri.pathname.slice(1))
+    if (!['postgres:', 'postgresql:'].includes(uri.protocol) ||
+        !['127.0.0.1', 'localhost', '[::1]'].includes(uri.hostname) ||
+        !uri.pathname.startsWith('/') || !database.trim() || database.includes('/')) {
+      throw new Error('invalid_fixture_destination')
+    }
+  } catch {
+    throw new Error('invalid_rehearsal_database')
+  }
+  return environment
+}
+
+test('rehearsal credentials reject malformed JSON and PostgreSQL destinations without exposing the input', () => {
+  const privateInput = 'private-fixture-credential-sentinel'
+  for (const [input, expected] of [
+    [`{invalid "${privateInput}"`, 'invalid_rehearsal_environment'],
+    [JSON.stringify({ DATABASE_URI: `postgresql://user:${privateInput}@[invalid/database` }), 'invalid_rehearsal_database'],
+    [JSON.stringify({ DATABASE_URI: 'postgresql://localhost' }), 'invalid_rehearsal_database'],
+    [JSON.stringify({ DATABASE_URI: 'postgresql://localhost/%20' }), 'invalid_rehearsal_database'],
+    [JSON.stringify({ DATABASE_URI: 'https://localhost/database' }), 'invalid_rehearsal_database'],
+    [JSON.stringify({ DATABASE_URI: 'postgresql://remote.invalid/database' }), 'invalid_rehearsal_database'],
+  ]) {
+    let sanitized = false
+    try { parseRehearsalEnvironment(input) } catch (error) {
+      sanitized = error instanceof Error && error.message === expected && !Object.hasOwn(error, 'input') && !Object.hasOwn(error, 'cause')
+    }
+    assert.equal(sanitized, true, expected)
+  }
+  const allowed = { DATABASE_URI: 'postgresql://localhost/fixture' }
+  assert.deepEqual(parseRehearsalEnvironment(JSON.stringify(allowed)), allowed)
+})
+
+async function openRehearsal() {
+  const { readFile } = await import('node:fs/promises')
+  const { resolve } = await import('node:path')
+  const runtime = await import('../scripts/localize-meanpack')
+  const raw = await readFile(rehearsalEnvironment!, 'utf8').catch(() => { throw new Error('invalid_rehearsal_environment') })
+  const config = parseRehearsalEnvironment(raw)
+  Object.assign(process.env, config)
+  const inputs = await runtime.readLocalizationInputs(resolve(process.env.MEANPACK_LOCALIZATION_BASELINE!), resolve(process.env.MEANPACK_LOCALIZATION_WEBSITE_SOURCE!))
+  const cms = await runtime.openLocalizationPayload()
+  return { cms, inputs, runtime }
+}
+
+test('native dry-run refuses a plan that would trim version history', { skip: !rehearsalEnvironment }, async () => {
+  const { cms, inputs, runtime } = await openRehearsal()
+  const tx = await cms.db.beginTransaction({ isolationLevel: 'repeatable read', accessMode: 'read only' })
+  assert.ok(tx)
+  try {
+    const actor = await cms.findByID({ collection: 'users', id: Number(process.env.MEANPACK_LOCALIZATION_ACTOR_ID), depth: 0 })
+    const options = { cms, actor, inputs, transactionID: tx }
+    const version = cms.collections['meanpack-websites'].config.versions
+    assert.ok(version && version.drafts)
+    const oldLimit = version.maxPerDoc
+    version.maxPerDoc = 6
+    try {
+      await assert.rejects(() => runtime.localizeMeanpack({ ...options, apply: false }), /would_trim_website_history/)
+    } finally {
+      version.maxPerDoc = oldLimit
+    }
+  } finally {
+    await cms.db.rollbackTransaction(tx)
+    await cms.destroy()
+  }
+})
+
+test('idle pg errors latch a sanitized failure without reporting the underlying client', { skip: !rehearsalEnvironment }, async () => {
+  const { cms, inputs, runtime } = await openRehearsal()
+  const db = cms.db as unknown as import('@payloadcms/db-postgres').PostgresAdapter
+  try {
+    const actor = await cms.findByID({ collection: 'users', id: Number(process.env.MEANPACK_LOCALIZATION_ACTOR_ID), depth: 0 })
+    const tx = await cms.db.beginTransaction({ isolationLevel: 'repeatable read', accessMode: 'read only' })
+    assert.ok(tx)
+    try {
+      const client = await db.pool.connect()
+      client.release()
+      const fakeDriverError = new Error('private fixture credential sentinel')
+      let escaped = false
+      try { client.emit('error', fakeDriverError) } catch { escaped = true }
+      assert.equal(escaped, false, 'the idle error escaped the pool boundary')
+      await assert.rejects(() => runtime.localizeMeanpack({ cms, actor, inputs, transactionID: tx, apply: false }), error =>
+        error instanceof Error && error.message === 'database_pool_unavailable' && !Object.hasOwn(error, 'client') && !Object.hasOwn(error, 'cause'))
+    } finally {
+      await cms.db.rollbackTransaction(tx)
+    }
+  } finally {
+    await cms.destroy()
+  }
+})
+
 test('native Payload publication preserves the backed-up source, produces zero repeat writes, and refuses a saved draft', {
   skip: !rehearsalEnvironment,
 }, async () => {
-  const { readFile } = await import('node:fs/promises')
-  const { resolve } = await import('node:path')
-  const { localizeMeanpack, openLocalizationPayload, readLocalizationInputs } = await import('../scripts/localize-meanpack')
-  const config = JSON.parse(await readFile(rehearsalEnvironment!, 'utf8')) as Record<string, string>
-  const uri = new URL(config.DATABASE_URI)
-  assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(uri.hostname) && uri.pathname !== '/', 'rehearsal requires an explicit loopback database')
-  Object.assign(process.env, config)
-  const inputs = await readLocalizationInputs(resolve(process.env.MEANPACK_LOCALIZATION_BASELINE!), resolve(process.env.MEANPACK_LOCALIZATION_WEBSITE_SOURCE!))
-  const cms = await openLocalizationPayload()
+  const { sql } = await import('@payloadcms/db-postgres')
+  const { cms, inputs, runtime: { localizeMeanpack } } = await openRehearsal()
   const tx = await cms.db.beginTransaction({ isolationLevel: 'read committed' })
   assert.ok(tx)
   try {
@@ -143,9 +242,31 @@ test('native Payload publication preserves the backed-up source, produces zero r
     })
     const options = { cms, actor, transactionID: tx, inputs }
     const unchanged = await read('en')
+    const logoID = Number(unchanged.logo)
+    assert.ok(Number.isSafeInteger(logoID))
+    const db = cms.db as unknown as import('@payloadcms/db-postgres').PostgresAdapter
+    const session = db.sessions[tx]
+    assert.ok(session?.db && 'execute' in session.db)
+    const query = session.db.execute.bind(session.db)
+    const storedURL = 'https://legacy-storage.example.invalid/fixture-logo'
+    await query(sql`UPDATE media SET url = ${storedURL} WHERE id = ${logoID} AND tenant_id = 3`)
+    await query(sql`UPDATE media SET url = NULL WHERE id = (
+      SELECT min(id) FROM media WHERE tenant_id = 3 AND id <> ${logoID}
+    )`)
+    const readRaw = async () => (await query(sql`SELECT to_jsonb(m) - 'updated_at' AS row
+      FROM media m WHERE tenant_id = 3 ORDER BY id`)).rows
+    const beforeRaw = await readRaw()
+    assert.equal(beforeRaw.length, 38)
+    const beforeAPI = await cms.findByID({ collection: 'media', id: logoID, locale: 'en', fallbackLocale: false, depth: 0, req: { ...req } })
+    assert.ok(typeof beforeAPI.url === 'string' && beforeAPI.url !== storedURL, 'the fixture needs its R2 URL generator enabled')
     assert.deepEqual(await localizeMeanpack({ ...options, apply: false }), { websiteWrites: 3, websiteFields: 746, mediaWrites: 76 })
     assert.equal((await read('en')).updatedAt, unchanged.updatedAt)
     assert.deepEqual(await localizeMeanpack({ ...options, apply: true }), { websiteWrites: 3, websiteFields: 746, mediaWrites: 76 })
+    const afterRaw = await readRaw()
+    assert.ok(isDeepStrictEqual(afterRaw, beforeRaw), 'persisted media storage metadata changed')
+    const afterAPI = await cms.findByID({ collection: 'media', id: logoID, locale: 'en', fallbackLocale: false, depth: 0, req: { ...req } })
+    assert.ok(afterAPI.url === beforeAPI.url, 'the R2-rendered URL changed')
+    assert.equal(cms.config.telemetry, false)
     assert.deepEqual(await localizeMeanpack({ ...options, apply: true }), { websiteWrites: 0, websiteFields: 0, mediaWrites: 0 })
     assert.equal((await read('en')).copy.homeTitle, unchanged.copy.homeTitle)
     for (const locale of ['kh', 'cn'] as const) {
