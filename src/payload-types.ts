@@ -340,6 +340,14 @@ export interface MeanpackWebsite {
     qualityClose: number | Media;
     about: number | Media;
   };
+  galleryChapters?:
+    | {
+        slug: string;
+        title?: string | null;
+        description?: string | null;
+        id?: string | null;
+      }[]
+    | null;
   products?:
     | {
         slug: string;
@@ -389,14 +397,6 @@ export interface MeanpackWebsite {
     | null;
   principles?:
     | {
-        title?: string | null;
-        description?: string | null;
-        id?: string | null;
-      }[]
-    | null;
-  galleryChapters?:
-    | {
-        slug: string;
         title?: string | null;
         description?: string | null;
         id?: string | null;
@@ -4413,6 +4413,14 @@ export interface MeanpackWebsitesSelect<T extends boolean = true> {
         qualityClose?: T;
         about?: T;
       };
+  galleryChapters?:
+    | T
+    | {
+        slug?: T;
+        title?: T;
+        description?: T;
+        id?: T;
+      };
   products?:
     | T
     | {
@@ -4462,14 +4470,6 @@ export interface MeanpackWebsitesSelect<T extends boolean = true> {
   principles?:
     | T
     | {
-        title?: T;
-        description?: T;
-        id?: T;
-      };
-  galleryChapters?:
-    | T
-    | {
-        slug?: T;
         title?: T;
         description?: T;
         id?: T;

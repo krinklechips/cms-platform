@@ -1,20 +1,42 @@
-import { ValidationError, type CollectionBeforeChangeHook } from 'payload'
+import { isDeepStrictEqual } from 'node:util'
+import { APIError, ValidationError, type CollectionBeforeChangeHook, type CollectionBeforeOperationHook, type PayloadRequest } from 'payload'
 import type { MeanpackWebsite } from '../payload-types'
 import { mediaID } from '../lib/media-validation'
+import copyKeys from './meanpack-copy-keys.json'
+import { validateMeanpackInterface } from './meanpack-interface'
+import { mergeMeanpackInput, projectMeanpackShared, type MeanpackData } from './meanpack-publication-data'
 
 const headingLists = ['phases', 'processStages', 'capabilities', 'qualityChecks', 'principles', 'galleryChapters', 'routeSteps'] as const
 const hasText = (value: unknown) => typeof value === 'string' && value.trim().length > 0
+const locales = ['en', 'kh', 'cn'] as const
+const language = { en: 'English', kh: 'Khmer', cn: 'Chinese' }
+const allLanguageRequests = new WeakSet<PayloadRequest>()
+type Issue = { path: string; message: string }
 
-/** Payload's field beforeValidate pass has resolved omitted values from the current locale by stable row ID. */
-export const validateMeanpackPublication: CollectionBeforeChangeHook<MeanpackWebsite> = async ({ data, req }) => {
-  if (data._status !== 'published') return data
-  const errors: { path: string; message: string }[] = []
+/** The all-language intent comes from Payload's operation arguments, never form content or a client context flag. */
+export const prepareMeanpackPublication: CollectionBeforeOperationHook = ({ operation, args, req }) => {
+  if (operation !== 'create' && operation !== 'update') return
+  allLanguageRequests.delete(req)
+  if ('publishAllLocales' in args && args.publishAllLocales === true) {
+    if (operation === 'create') throw new APIError('Save a draft and complete all three languages before publishing them together.', 400)
+    allLanguageRequests.add(req)
+  }
+}
+
+async function publicationIssues(data: Partial<MeanpackWebsite>, req: PayloadRequest, complete: boolean): Promise<Issue[]> {
+  const errors: Issue[] = []
   const text = (value: unknown, path: string) => {
     if (!hasText(value)) errors.push({ path, message: 'Enter text in this language before publishing.' })
   }
   // Required page-copy fields already have native presence validation. Also reject whitespace-only copy.
   for (const [key, value] of Object.entries(data.copy ?? {})) {
     if (value) text(value, 'copy.' + key)
+  }
+  if (complete) {
+    for (const key of copyKeys) if (!hasText(data.copy?.[key as keyof MeanpackWebsite['copy']])) errors.push({ path: 'copy.' + key, message: 'Complete this page text before publishing.' })
+    const ui = validateMeanpackInterface(data.ui, true)
+    if (ui !== true) errors.push({ path: 'ui', message: ui })
+    text(data.contact?.address, 'contact.address')
   }
   for (const list of headingLists) {
     data[list]?.forEach((row, index) => text(row.title, `${list}.${index}.title`))
@@ -61,6 +83,29 @@ export const validateMeanpackPublication: CollectionBeforeChangeHook<MeanpackWeb
     }
   }
 
+  return errors
+}
+
+const content = (data: MeanpackData) => Object.fromEntries(Object.entries(data).filter(([key]) => !['updatedAt', 'createdAt', '_editorialRevision'].includes(key)))
+
+/** Validate before the native write, under its transaction, document lock and revision check. */
+export const validateMeanpackPublication: CollectionBeforeChangeHook<MeanpackWebsite> = async ({ data, req, collection, originalDoc }) => {
+  if (data._status !== 'published') return data
+  const candidate = collection?.fields ? mergeMeanpackInput(collection.fields, (originalDoc ?? {}) as MeanpackData, data as MeanpackData) : data
+  const all = allLanguageRequests.has(req)
+  const errors = await publicationIssues(candidate as MeanpackWebsite, req, all)
+  if (originalDoc?.id != null && collection?.fields) {
+    for (const locale of locales) {
+      if (locale === req.locale) continue
+      const readReq = Object.assign(Object.create(req), req, { locale, fallbackLocale: false, query: { ...req.query }, context: { ...req.context } }) as PayloadRequest
+      const translated = await req.payload.findByID({ collection: 'meanpack-websites', id: originalDoc.id, locale,
+        draft: all, fallbackLocale: false, depth: 0, overrideAccess: false, user: req.user, req: readReq })
+      const projected = projectMeanpackShared(collection.fields, candidate as MeanpackData, translated as unknown as MeanpackData)
+      if (!all && isDeepStrictEqual(content(projected), content(translated as unknown as MeanpackData))) continue
+      const issues = await publicationIssues(projected as Partial<MeanpackWebsite>, readReq, true)
+      errors.push(...issues.map(issue => ({ ...issue, message: `${language[locale]}: ${issue.message} Save the translations, then use Publish all languages for shared changes.` })))
+    }
+  }
   if (errors.length) throw new ValidationError({ collection: 'meanpack-websites', errors })
   return data
 }

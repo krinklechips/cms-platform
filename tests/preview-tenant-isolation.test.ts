@@ -153,14 +153,17 @@ test('actual tenant editors only receive previews for the configured tenant and 
         return issues.some(issue => issue.path === 'ui')
       })
     })
-    await t.test('publication requires one language at a time to preserve other-language drafts', async () => {
+    await t.test('Meanpack all-language publication rejects incomplete translations without promoting drafts', async () => {
       const id = websites[1].id
       const user = editors[1]
       const locale = 'en' as const
       const opened = await cms.findByID({ collection: 'meanpack-websites', id, user, locale, draft: true })
+      const before = await cms.findByID({ collection: 'meanpack-websites', id, user, locale: 'all', draft: false, depth: 0 })
       await assert.rejects(() => cms.update({ collection: 'meanpack-websites', id, user, overrideAccess: false,
         locale, publishAllLocales: true, data: { ui: englishInterface, _editorialRevision: opened._editorialRevision, _status: 'published' } }),
-      { status: 400, message: 'Publish one content language at a time.' })
+      (error: unknown) => (error as { status?: number }).status === 400 && Boolean(
+        (error as { data?: { errors?: { message?: string }[] } }).data?.errors?.some(issue => /Khmer|Chinese/.test(issue.message ?? ''))))
+      assert.deepEqual(await cms.findByID({ collection: 'meanpack-websites', id, user, locale: 'all', draft: false, depth: 0 }), before)
     })
   } finally {
     await cms.destroy()

@@ -2,6 +2,7 @@ import type { CollectionSlug, Payload, TypedUser } from 'payload'
 import { CONTENT_COLLECTION_SLUGS } from './content-collections'
 import { COLLECTION_LABELS } from './collection-labels'
 import { getStatLabel, getStatPageSummary, getStatRecordHref } from './stat-pages'
+import { isDeepStrictEqual } from 'node:util'
 
 export type RecentDoc = {
   collection: string
@@ -49,6 +50,7 @@ export const gatherActivity = async (payload: Payload, tenantId: number | string
           depth: 0,
           overrideAccess: false,
           user,
+          ...(slug === 'meanpack-websites' ? { locale: 'all' as const, fallbackLocale: false as const } : {}),
         })
       } catch {
         incomplete = true
@@ -56,6 +58,20 @@ export const gatherActivity = async (payload: Payload, tenantId: number | string
       }
     }
     const [recent, drafts] = await Promise.all([query(false), query(true)])
+    let draftDocs = drafts.docs as LooseDoc[]
+    let draftTotal = drafts.totalDocs
+    if (slug === 'meanpack-websites' && draftDocs.length) {
+      try {
+        const published = await payload.find({ collection: slug, where: { tenant: { equals: tenantId } },
+          draft: false, locale: 'all', fallbackLocale: false, depth: 0, limit: 2, overrideAccess: false, user })
+        const comparable = (doc: object) => Object.fromEntries(Object.entries(doc).filter(([key]) => !['_status', 'updatedAt', 'createdAt', '_editorialRevision'].includes(key)))
+        draftDocs = draftDocs.filter(doc => {
+          const parent = published.docs.find(item => String(item.id) === String(doc.id))
+          return !parent || parent._status !== 'published' || !isDeepStrictEqual(comparable(doc), comparable(parent))
+        })
+        draftTotal = draftDocs.length
+      } catch { incomplete = true }
+    }
     const asRow = (doc: LooseDoc): RecentDoc => {
       const titleField = payload.collections[slug as CollectionSlug]?.config.admin.useAsTitle
       const title = slug === 'site-stats' && typeof doc.key === 'string'
@@ -74,8 +90,8 @@ export const gatherActivity = async (payload: Payload, tenantId: number | string
     }
     return {
       recent: (recent.docs as LooseDoc[]).map(asRow),
-      drafts: (drafts.docs as LooseDoc[]).map(asRow),
-      total: drafts.totalDocs,
+      drafts: draftDocs.map(asRow),
+      total: draftTotal,
     }
   }))
   const newestFirst = (a: RecentDoc, b: RecentDoc) => b.updatedAt.localeCompare(a.updatedAt)

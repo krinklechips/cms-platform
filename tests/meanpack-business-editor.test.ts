@@ -30,7 +30,7 @@ test('business tabs preserve every existing stored path, localization rule and d
     assert.equal(tabs.tabs[section.tabIndex].label, section.label)
     assert.ok(tabs.tabs[section.tabIndex].description, section.key)
   }
-  assert.equal(tabs.admin?.components?.Field, '/components/MeanpackWebsiteTabs#MeanpackWebsiteTabs')
+  assert.ok(MeanpackWebsites.admin?.components?.edit?.beforeDocumentControls?.includes('/components/MeanpackSectionEntry#MeanpackSectionEntry'))
 })
 
 function load(name: string, ui: Record<string, unknown>, navigation: Record<string, unknown> = {}) {
@@ -44,35 +44,42 @@ function load(name: string, ui: Record<string, unknown>, navigation: Record<stri
   return compiledModule.exports[name]
 }
 
-test('section entry restores a native tab without submitting or rewriting content, and preserves existing preferences', async () => {
+test('section entry activates the native tab once, preserves unsaved text and handles delayed field mounting', async () => {
   const { Window } = await import('happy-dom')
-  const window = new Window({ url: 'https://meanpack.example.test/admin/collections/meanpack-websites/1?meanpackSection=crops&locale=kh' })
-  const globals = { window, document: window.document, navigator: window.navigator, HTMLElement: window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true }
+  const window = new Window()
+  const globals = { window, document: window.document, HTMLElement: window.HTMLElement, HTMLButtonElement: window.HTMLButtonElement, MutationObserver: window.MutationObserver, IS_REACT_ACT_ENVIRONMENT: true }
   const originals = new Map(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]))
   for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { value, writable: true, configurable: true })
   const { createRoot } = await import('react-dom/client')
-  const container = window.document.createElement('div')
-  window.document.body.append(container)
-  const root = createRoot(container as unknown as HTMLDivElement)
-  let prefs: Record<string, unknown> = { fields: { untouched: { collapsed: true }, 'tabs-1': { tabIndex: 0, anotherSetting: true } }, other: 'keep' }
-  let writes = 0
-  const preferences = { getPreference: async () => prefs, setPreference: async (_key: string, value: Record<string, unknown>) => { prefs = value; writes++ } }
+  const container = window.document.createElement('div'); container.className = 'collection-edit'
+  const mount = window.document.createElement('div'); container.append(mount); window.document.body.append(container)
+  const root = createRoot(mount as unknown as HTMLDivElement)
   let section: string | null = 'crops'
-  const NativeTabs = ({ readOnly }: { readOnly?: boolean }) => React.createElement('p', null, `native tabs; readOnly=${readOnly}`)
-  const Component = load('MeanpackWebsiteTabs', { TabsField: NativeTabs, usePreferences: () => preferences,
-    useDocumentInfo: () => ({ preferencesKey: 'meanpack-document-1' }) }, { useSearchParams: () => new URLSearchParams(section ? { meanpackSection: section } : {}) })
-  const props = { indexPath: '1', path: '', readOnly: true, field: { type: 'tabs', tabs: [] } }
+  let clicked = -1
+  let clicks = 0
+  const Component = load('MeanpackSectionEntry', { useDocumentInfo: () => ({ collectionSlug: 'meanpack-websites', id: 1 }) },
+    { useSearchParams: () => new URLSearchParams(section ? { meanpackSection: section } : {}) })
   try {
-    await act(async () => { root.render(React.createElement(Component, props)) })
-    assert.equal(writes, 1)
-    assert.deepEqual(prefs, { fields: { untouched: { collapsed: true }, 'tabs-1': { tabIndex: 4, anotherSetting: true } }, other: 'keep' })
-    assert.match(container.textContent!, /native tabs; readOnly=true/)
-    section = null
-    await act(async () => { root.render(React.createElement(Component, props)) })
-    assert.equal(writes, 1, 'opening the normal editor must not reset the chosen native tab')
+    await act(async () => { root.render(React.createElement(Component)) })
+    const field = window.document.createElement('textarea'); field.value = 'Unsaved Khmer crop description'; container.append(field)
+    const tabs = window.document.createElement('div'); tabs.className = 'tabs-field'
+    const bar = window.document.createElement('div'); bar.className = 'tabs-field__tabs'; tabs.append(bar)
+    for (let i = 0; i < 7; i++) {
+      const button = window.document.createElement('button'); button.type = 'button'; button.textContent = String(i)
+      button.addEventListener('click', () => { clicked = i; clicks++ }); bar.append(button)
+    }
+    await act(async () => { container.append(tabs); await new Promise(resolve => setTimeout(resolve, 20)) })
+    assert.equal(clicked, 4)
+    assert.equal(clicks, 1)
+    assert.equal(field.value, 'Unsaved Khmer crop description')
+    await act(async () => { root.render(React.createElement(Component)) })
+    assert.equal(clicks, 1, 'ordinary form updates must not reselect the entry tab')
+    section = 'quality'
+    await act(async () => { root.render(React.createElement(Component)) })
+    assert.equal(clicked, 6)
     section = 'not-a-section'
-    await act(async () => { root.render(React.createElement(Component, props)) })
-    assert.equal(writes, 1)
+    await act(async () => { root.render(React.createElement(Component)) })
+    assert.equal(clicks, 2)
   } finally {
     await act(async () => root.unmount()); await window.happyDOM.close()
     for (const [key, descriptor] of originals) { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else Reflect.deleteProperty(globalThis, key) }

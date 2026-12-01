@@ -1,7 +1,7 @@
-import { APIError, ValidationError, validations, type ArrayField, type CollectionConfig, type Field, type TextField, type UploadField } from 'payload'
+import { ValidationError, validations, type ArrayField, type CollectionConfig, type Field, type TextField, type UploadField } from 'payload'
 import type { MeanpackWebsite } from '../payload-types'
 import copyKeys from './meanpack-copy-keys.json'
-import { validateMeanpackPublication } from './meanpack-publication'
+import { prepareMeanpackPublication, validateMeanpackPublication } from './meanpack-publication'
 import { validateMeanpackInterface } from './meanpack-interface'
 import { MEANPACK_SECTIONS, type MeanpackSection } from '../lib/meanpack-workspace'
 
@@ -45,16 +45,13 @@ export const MeanpackWebsites: CollectionConfig = {
   labels: { singular: 'Mean Pack website', plural: 'Mean Pack website' },
   indexes: [{ fields: ['tenant'], unique: true }],
   admin: { group: 'Website', useAsTitle: 'name', defaultColumns: ['name', '_status', 'updatedAt'],
-    components: { edit: { PublishButton: '/components/PublishWebsiteButton#PublishWebsiteButton' } },
+    components: { edit: { PublishButton: '/components/PublishWebsiteButton#PublishWebsiteButton',
+      beforeDocumentControls: ['/components/MeanpackSectionEntry#MeanpackSectionEntry'] } },
     description: 'Edit the Mean Pack website here. Save a draft to review changes; Publish makes them visible on the website within one minute.' },
   access: { read: () => true },
   hooks: {
     beforeChange: [validateMeanpackPublication],
-    beforeOperation: [({ args, operation }) => {
-      if ((operation === 'create' || operation === 'update') && 'publishAllLocales' in args && args.publishAllLocales === true) {
-        throw new APIError('Publish one content language at a time.', 400)
-      }
-    }],
+    beforeOperation: [prepareMeanpackPublication],
     beforeValidate: [({ data, originalDoc }) => {
       if (data && Object.hasOwn(data, 'ui')) {
         const result = validateMeanpackInterface(data.ui)
@@ -71,7 +68,7 @@ export const MeanpackWebsites: CollectionConfig = {
   },
   fields: [
     { name: 'name', type: 'text', required: true, defaultValue: 'Mean Pack website' },
-    { type: 'tabs', admin: { components: { Field: '/components/MeanpackWebsiteTabs#MeanpackWebsiteTabs' } }, tabs: [
+    { type: 'tabs', tabs: [
       businessTab('pages', [{ name: 'copy', type: 'group', fields: copyFields }], 'Edit existing website wording in the selected content language. The public site remains unchanged until you publish.'),
       businessTab('shared', [{ name: 'ui', label: 'Shared website text', type: 'json', localized: true,
         validate: (value, { data }) => validateMeanpackInterface(value, (data as Partial<MeanpackWebsite> | undefined)?._status === 'published'),

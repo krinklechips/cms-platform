@@ -22,7 +22,7 @@ export function MeanpackDashboard({ workspace, tenantName, websiteId, adminRoute
       <h2>{tenantName}</h2>
       <div className="publishing-destination">
         <div><strong>Publishing: Live Mean Pack website</strong>
-          <p>Publish releases the reviewed language within one minute. Save Draft keeps changes private.</p></div>
+          <p>Publish releases the reviewed language within one minute. Save Draft keeps changes private. Use Publish all languages for completed changes to shared crop or process rows.</p></div>
         <a href={workspace.siteUrl} target="_blank" rel="noreferrer">View live website</a>
         {workspace.previewUrl && <a href={workspace.previewUrl} target="_blank" rel="noreferrer">View preview site</a>}
       </div>
