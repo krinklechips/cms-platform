@@ -1,0 +1,13 @@
+# Meanpack business CMS
+
+The user approved implementing the previously discussed Meanpack-specific navigation, publishing destinations, business editing sections and safer multilingual publishing. The existing Meanpack website and its current CMS content remain the source of truth. Roomchang's content, configuration and workflows must remain unchanged.
+
+Keep Payload's existing admin shell, styling, forms, permissions, drafts, version history and tenant isolation. Meanpack gets a dedicated dashboard and workspace presentation selected from its resolved tenant, with permission-filtered links to its existing singleton and media library. Its dashboard describes crop products, packing processes, quality, orchard media, buyer contact details, page copy and shared text. Do not introduce an enquiry inbox: the current site prepares WhatsApp, Telegram and email messages.
+
+Use the existing native tab editor, reorganized into business-oriented sections without changing stored field paths, row IDs, media relations or content values. Dashboard section links open the correct native tab using Payload's preferences; once editing, native tabs switch sections without navigation or losing form state. Row labels use existing crop names, titles or identifiers. Clear guidance distinguishes shared structure/media from language-specific text.
+
+Meanpack publishing labels and URLs describe its live site at https://meanpack.com and its separately configured preview. Never use Roomchang's preview settings as a Meanpack fallback. Keep Roomchang's existing dashboard and preview-only wording intact. Query Meanpack activity only from its own entitled website collection, with existing access checks.
+
+Single-language publishing must not introduce broken translated rows in other published languages. A Meanpack-only, explicit all-language action may publish all three languages atomically after validating the active form and saved English, Khmer and Chinese draft content, including required rendered text and media alt text. Missing translations block publication but not draft saving. Shared rows align by their stable IDs. A single-language action preserves other-language drafts. Existing editorial revision checks and document locks remain authoritative. Other collections retain their publishing behavior.
+
+No content import, tenant creation, migration, new dependency, credential rotation or Roomchang environment change is needed. Verify content fingerprints before and after deployment. Test both Meanpack and unchanged Roomchang presentation, native SQLite publication, stale/foreign editor rejection and mobile/desktop admin interactions. Finish with a fresh independent review and deploy the authorized change.
