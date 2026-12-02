@@ -11,8 +11,9 @@ import { sqliteAdapter } from '@payloadcms/db-sqlite'
 import { postgresAdapter, type PostgresAdapter } from '@payloadcms/db-postgres'
 import { multiTenantPlugin } from '@payloadcms/plugin-multi-tenant'
 import pg from 'pg'
-import { buildConfig, createLocalReq, getAccessResults, getPayload, type CollectionConfig } from 'payload'
+import { buildConfig, createLocalReq, docAccessOperation, getAccessResults, getPayload, type CollectionConfig } from 'payload'
 import { getEntityPermissions } from 'payload/internal'
+import { BrandLogos } from '../src/collections/BrandLogos'
 import { Enquiries } from '../src/collections/Enquiries'
 import { EditorialAudit } from '../src/collections/EditorialAudit'
 import { Media } from '../src/collections/Media'
@@ -480,16 +481,17 @@ test('native plugin operations and Admin permissions honor target entitlements u
     localization: { locales: ['en', 'kh', 'cn'], defaultLocale: 'en', fallback: true },
     db: sqliteAdapter({ client: { url: `file:${path.join(dir, 'fixture.db')}` }, transactionOptions: {} }),
     collections: [{ ...Users, fields: [...Users.fields] }, { ...Tenants, fields: [...Tenants.fields] }, { ...Modules, fields: [...Modules.fields] },
-      withModuleGating(withDrafts({ ...Services, fields: [...Services.fields] })), scoped,
+      withModuleGating(withDrafts({ ...Services, fields: [...Services.fields] })),
+      withModuleGating(withDrafts(BrandLogos)), scoped,
       withModuleGating({ slug: 'technology', versions: { drafts: true }, fields: [{ name: 'name', type: 'text' }, { name: 'slug', type: 'text' }] }),
       withModuleGating({ ...Media, fields: [...Media.fields] }), withModuleGating({ ...Enquiries, fields: [...Enquiries.fields] })],
-    plugins: [multiTenantPlugin({ tenantsSlug: 'tenants', collections: { services: {}, doctors: {}, technology: {}, media: {}, enquiries: {} },
+    plugins: [multiTenantPlugin({ tenantsSlug: 'tenants', collections: { services: {}, 'brand-logos': {}, doctors: {}, technology: {}, media: {}, enquiries: {} },
       tenantsArrayField: { includeDefaultField: true, arrayFieldAccess: { create: ({ req }) => req.user?.roles?.includes('super-admin') ?? false,
         update: ({ req }) => req.user?.roles?.includes('super-admin') ?? false } },
       userHasAccessToAllTenants: user => user.roles?.includes('super-admin') ?? false })],
   }) })
   try {
-    const enabled = await payload.db.create({ collection: 'tenants', data: { name: 'Enabled', slug: 'enabled', enabledCollections: ['services', 'doctors', 'technology'] } })
+    const enabled = await payload.db.create({ collection: 'tenants', data: { name: 'Enabled', slug: 'enabled', enabledCollections: ['services', 'brand-logos', 'doctors', 'technology'] } })
     const disabled = await payload.db.create({ collection: 'tenants', data: { name: 'Disabled', slug: 'disabled', enabledCollections: [] } })
     const foreign = await payload.db.create({ collection: 'tenants', data: { name: 'Unassigned', slug: 'unassigned', enabledCollections: ['services', 'doctors', 'technology'] } })
     const second = await payload.db.create({ collection: 'tenants', data: { name: 'Also enabled', slug: 'also-enabled', enabledCollections: ['services', 'doctors', 'technology'] } })
@@ -540,6 +542,29 @@ test('native plugin operations and Admin permissions honor target entitlements u
       assert.equal(permitted(permissions.collections!.services!.create), false)
       assert.equal(permitted(permissions.collections!.services!.update), false)
       assert.equal(permitted(permissions.collections!.services!.delete), false)
+    })
+
+    await t.test('Logo Strip Create New and Save Draft work for entitled tenant staff', async () => {
+      const collection = payload.collections['brand-logos']
+      for (const role of ['editor', 'tenant-admin']) {
+        const req = await reqFor([enabled.id], enabled.id, role)
+        const disabledReq = await reqFor([disabled.id], disabled.id, role)
+        for (const locale of ['kh', 'cn', 'en'] as const) {
+          req.locale = locale
+          disabledReq.locale = locale
+          for (const _status of ['draft', 'published']) {
+            // Payload Admin supplies status-only data to the document permission check on Create New.
+            const data = { _status }
+            assert.equal(permitted((await docAccessOperation({ collection, data, req })).create), true, `${role} in ${locale}`)
+            assert.equal(permitted((await docAccessOperation({ collection, data, req: disabledReq })).create), false)
+          }
+        }
+        const logo = await payload.create({ collection: 'brand-logos', req, overrideAccess: false, draft: true,
+          data: { tenant: enabled.id, slug: randomUUID(), name: 'Fixture logo', _status: 'draft' },
+        })
+        assert.equal(logo.tenant, enabled.id)
+        assert.equal(logo._status, 'draft')
+      }
     })
 
     await t.test('native writes without a tenant do not borrow the cookie or permission-discovery grant', async () => {
