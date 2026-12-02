@@ -5,8 +5,25 @@ import { Button, ConfirmationModal, PopupList, useConfig, useDocumentInfo, useFo
 import { formatAdminURL } from 'payload/shared'
 import { useRoomchangWorkspace } from '../lib/roomchang-workspace'
 
-type ReleaseState = { endpoint: string; previewRevision: string | null; productionRevision?: string | null; canPublish: boolean; productionPublished: boolean; releasedAt?: string | null }
+type ReleaseStatus = { previewRevision: string | null; productionRevision?: string | null; canPublish: boolean; productionPublished: boolean; releasedAt?: string | null }
+type ReleaseState = ReleaseStatus & { endpoint: string }
 type PublishIntent = { endpoint: string; documentID: string; locale: string; revision: string; label: string; modalSlug: string }
+
+const unavailableStatus = 'Could not check production status. Try again.'
+
+async function readReleaseStatus(response: Response, fallback: string): Promise<ReleaseStatus> {
+  if (response.status === 401 || response.redirected) throw new Error('Sign in to the CMS again, then retry.')
+  const result = await response.json().catch(() => null)
+  if (!response.ok) {
+    const message = result?.errors?.[0]?.message
+    if (typeof message === 'string' && message !== 'An unknown error occurred.') throw new Error(message)
+    if (response.status === 403) throw new Error('The CMS denied this publishing request. Check your workspace access.')
+    throw new Error(fallback)
+  }
+  if (typeof result?.canPublish !== 'boolean' || typeof result.productionPublished !== 'boolean'
+    || (result.previewRevision !== null && typeof result.previewRevision !== 'string')) throw new Error(fallback)
+  return result
+}
 
 /** Context changes unmount pending confirmation, preventing publication of a previous document/language. */
 export const ProductionPublishButton = () => {
@@ -23,8 +40,10 @@ const ScopedProductionPublishButton = () => {
   const modified = useFormModified()
   const processing = useFormProcessing()
   const [loaded, setState] = useState<ReleaseState | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [activeAction, setActiveAction] = useState<'publish' | 'unpublish' | null>(null)
+  const busy = activeAction !== null
   const [error, setError] = useState('')
+  const [statusCheck, setStatusCheck] = useState(0)
   const [pending, setPending] = useState<PublishIntent | null>(null)
   const currentIntent = useRef<PublishIntent | null>(null)
   const alive = useRef(true)
@@ -36,15 +55,16 @@ const ScopedProductionPublishButton = () => {
     path: `/production-publishing/${encodeURIComponent(info.collectionSlug ?? '')}/${encodeURIComponent(String(info.id))}?locale=${encodeURIComponent(String(locale.code))}` })
 
   const state = loaded?.endpoint === endpoint ? loaded : null
+  const ready = enabled && state !== null
   const modalSlug = `production-publish-${info.collectionSlug}-${info.id}-${locale.code}`
 
   useLayoutEffect(() => {
-    guard.current = { enabled, modified, processing, busy, uploading: info.uploadStatus === 'uploading', endpoint }
-    if (!enabled || modified || processing || info.uploadStatus === 'uploading') {
+    guard.current = { enabled: ready, modified, processing, busy, uploading: info.uploadStatus === 'uploading', endpoint }
+    if (!ready || modified || processing || info.uploadStatus === 'uploading') {
       currentIntent.current = null
       if (pending) closeModal(pending.modalSlug)
     }
-  }, [enabled, modified, processing, busy, info.uploadStatus, endpoint, pending, closeModal])
+  }, [ready, modified, processing, busy, info.uploadStatus, endpoint, pending, closeModal])
   useEffect(() => {
     alive.current = true
     return () => {
@@ -57,13 +77,18 @@ const ScopedProductionPublishButton = () => {
   useEffect(() => {
     if (!enabled || modified || processing) return
     const controller = new AbortController()
-    fetch(endpoint, { credentials: 'same-origin', cache: 'no-store', signal: controller.signal }).then(async response => {
-      if (!response.ok) throw Error('Production status unavailable. Reload and try again.')
-      const result = await response.json()
-      if (!controller.signal.aborted) { setState({ ...result, endpoint }); setError('') }
-    }).catch(error => { if (!controller.signal.aborted) setError(error.message) })
+    fetch(endpoint, { credentials: 'same-origin', cache: 'no-store', signal: controller.signal })
+      .then(response => readReleaseStatus(response, unavailableStatus))
+      .then(result => {
+        if (!controller.signal.aborted) { setState({ ...result, endpoint }); setError('') }
+      }).catch(error => {
+        if (!controller.signal.aborted) {
+          setState(null)
+          setError(error instanceof Error && !(error instanceof TypeError) ? error.message : unavailableStatus)
+        }
+      })
     return () => controller.abort()
-  }, [enabled, endpoint, modified, processing, info.hasPublishedDoc, info.unpublishedVersionCount, info.lastUpdateTime])
+  }, [enabled, endpoint, modified, processing, info.hasPublishedDoc, info.unpublishedVersionCount, info.lastUpdateTime, statusCheck])
 
   if (!enabled) return null
   const publish = async (action: 'publish' | 'unpublish', intent?: PublishIntent) => {
@@ -75,27 +100,32 @@ const ScopedProductionPublishButton = () => {
     const target = intent?.endpoint ?? endpoint
     const expectedRevision = intent?.revision ?? state?.previewRevision
     currentIntent.current = null
-    setBusy(true); setError('')
+    setActiveAction(action); setError('')
     try {
       const response = await fetch(target, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action, expectedRevision }) })
-      const result = await response.json()
-      if (!response.ok) throw Error(result.errors?.[0]?.message || 'Production publication failed.')
+      const result = await readReleaseStatus(response, 'Could not confirm the production change. Check status before trying again.')
       if (alive.current) setState({ ...result, endpoint: target })
     } catch (error) {
       if (alive.current) {
         setState(null)
-        setError(error instanceof Error ? error.message : 'Production publication failed. Reload and retry.')
+        setError(error instanceof Error && !(error instanceof TypeError) ? error.message : 'Could not confirm the production change.')
       }
-    } finally { if (alive.current) setBusy(false) }
+    } finally { if (alive.current) setActiveAction(null) }
   }
   const alreadyLive = Boolean(state?.productionPublished && state.previewRevision && state.productionRevision === state.previewRevision)
   const reason = busy || processing ? 'Wait for the current save or publication to finish.'
     : modified ? 'Publish your changes to sandbox before publishing to production.'
       : info.uploadStatus === 'uploading' ? 'Wait for the upload to finish.'
-        : !state?.canPublish || !state.previewRevision ? 'Publish this language to sandbox first.'
+        : !state ? error || 'Checking production status.'
+        : !state.canPublish || !state.previewRevision ? 'Publish this language to sandbox first.'
           : alreadyLive ? 'The saved sandbox is already live. Publish your draft changes to sandbox first.' : ''
   const disabled = Boolean(reason)
+  const statusUnavailable = Boolean(error && !state)
+  const idleStatus = statusUnavailable ? 'Unavailable' : 'Checking…'
+  const publishedStatus = alreadyLive ? 'Published to production' : 'Earlier version published'
+  const productionStatus = state?.productionPublished ? publishedStatus : 'Not published'
+  const progress = activeAction === 'unpublish' ? 'Unpublishing from production…' : 'Publishing to production…'
   const descriptionID = `production-state-${info.collectionSlug}-${info.id}-${locale.code}`
   const openConfirmation = () => {
     if (disabled || !state?.previewRevision) return
@@ -117,12 +147,20 @@ const ScopedProductionPublishButton = () => {
         <PopupList.Button disabled={busy || modified || processing || info.uploadStatus === 'uploading'} onClick={() => { close(); void publish('unpublish') }}>Unpublish from production</PopupList.Button>
       </PopupList.ButtonGroup> : undefined}
     >Publish to production</Button>
-    <span role="status" aria-live="polite" className="cms-production-badge">{busy ? 'Updating…' : state?.productionPublished ? 'Live' : state ? 'Not live' : 'Checking…'}</span>
+    <span role="status" className="cms-production-badge cms-publish-progress">
+      {busy && <span className="cms-publish-spinner" aria-hidden="true" />}
+      {busy ? progress : state ? productionStatus : idleStatus}
+    </span>
     <span id={descriptionID} className="cms-sr-only">{reason}</span>
     {error && <span role="alert">{error}</span>}
+    {statusUnavailable && <Button type="button" size="small" margin={false} buttonStyle="secondary"
+      disabled={busy || modified || processing} onClick={() => { setError(''); setStatusCheck(previous => previous + 1) }}>
+      Retry status
+    </Button>}
     {pending && <ConfirmationModal modalSlug={pending.modalSlug} heading="Publish to production?"
+      className={activeAction === 'publish' ? 'cms-production-confirmation--publishing' : undefined}
       body={<p>Publish <strong>{pending.label}</strong> in <strong>{language}</strong> from the saved sandbox to production? Shared images apply to all languages.</p>}
-      cancelLabel="Cancel" confirmLabel="Publish to production" confirmingLabel="Publishing…"
+      cancelLabel="Cancel" confirmLabel="Publish to production" confirmingLabel="Publishing to production…"
       onCancel={() => { currentIntent.current = null; setPending(null) }}
       onConfirm={() => publish('publish', pending)} />}
   </div>

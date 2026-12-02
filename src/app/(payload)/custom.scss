@@ -441,10 +441,42 @@ body:has(.cms-tenant-nav) {
 }
 .cms-production-actions {
   display: inline-flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  min-width: 0;
   align-items: center;
   gap: 8px;
   font-size: 12px;
   .btn { white-space: nowrap; }
-  .cms-production-badge { color: var(--theme-elevation-600); white-space: nowrap; }
+  [role='alert'] { min-width: 0; overflow-wrap: anywhere; }
+}
+.cms-publish-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--theme-elevation-650);
+  font-size: 12px;
+}
+.cms-production-confirmation--publishing #confirm-action .btn__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.cms-production-confirmation--publishing #confirm-action .btn__label::before { content: ''; }
+.cms-publish-spinner,
+.cms-production-confirmation--publishing #confirm-action .btn__label::before {
+  display: inline-block;
+  box-sizing: border-box;
+  flex: none;
+  inline-size: 1em;
+  block-size: 1em;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  animation: cms-publish-spin 800ms linear infinite;
+}
+@keyframes cms-publish-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .cms-publish-spinner,
+  .cms-production-confirmation--publishing #confirm-action .btn__label::before { animation: none; }
 }

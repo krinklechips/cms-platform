@@ -19,7 +19,8 @@ test('native document slots own four main actions without a separate Roomchang p
   const { createRoot } = await import('react-dom/client')
   const container = window.document.createElement('div'); window.document.body.append(container)
   const root = createRoot(container as unknown as HTMLDivElement)
-  let panelOpen = false; const modified = true; let permission = true
+  let panelOpen = false; let modified = true; let permission = true
+  let reportSandboxStatus: ((status: 'publishing' | 'published' | 'failed') => void) | undefined
   const preview = { isLivePreviewEnabled: true, isLivePreviewing: false, previewWindowType: 'iframe', url: 'https://preview.example.test/api/preview?secret=fixture&redirect=%2Fkh%2Fabout',
     setIsLivePreviewing: (value: boolean) => { panelOpen = value; preview.isLivePreviewing = value }, setPreviewWindowType: () => {} }
   const NativeButton = ({ children, onClick, disabled, SubMenuPopupContent, url, newTab, extraButtonProps }: TestButtonProps) => {
@@ -31,12 +32,16 @@ test('native document slots own four main actions without a separate Roomchang p
       open && SubMenuPopupContent && React.createElement(SubMenuPopupContent, { close: () => setOpen(false) }))
   }
   const ui = { Button: NativeButton, SaveDraftButton: () => React.createElement('button', null, 'Save Draft'),
-    PublishButton: ({ localeLabel, label }: { localeLabel?: string; label?: string }) => permission ? React.createElement('button', { 'data-locale-label': localeLabel }, localeLabel || label) : null,
+    PublishButton: ({ localeLabel, label, onPublishStatusChange }: { localeLabel?: string; label?: string; onPublishStatusChange?: typeof reportSandboxStatus }) =>
+      permission ? React.createElement('button', {
+        'data-locale-label': localeLabel,
+        onClick: () => { reportSandboxStatus = onPublishStatusChange; onPublishStatusChange?.('publishing') },
+      }, localeLabel || label) : null,
     PopupList: { ButtonGroup: ({ children }: { children: React.ReactNode }) => React.createElement('div', { role: 'menu' }, children) },
     MinimizeMaximizeIcon: () => null, ExternalLinkIcon: () => null,
     useDocumentInfo: () => ({ id: 7, collectionSlug: 'pages', hasPublishPermission: permission, hasPublishedDoc: true, unpublishedVersionCount: 0 }),
     useDocumentDrawerContext: () => ({}), useWindowInfo: () => ({ breakpoints: { m: true } }), useLivePreviewContext: () => preview,
-    useFormModified: () => modified, useFormProcessing: () => false }
+    useFormModified: () => modified, useFormProcessing: () => false, useLocale: () => ({ code: 'kh' }) }
   const cache = new Map<string, Record<string, unknown>>()
   function load(file: string): Record<string, unknown> {
     const path = new URL(file, import.meta.url)
@@ -73,6 +78,22 @@ test('native document slots own four main actions without a separate Roomchang p
     assert.equal(container.querySelector('a')?.target, '_blank')
     assert.match(container.querySelector('a')!.href, /preview\.example\.test\/api\/preview/)
     assert.match(container.textContent!, /Khmer: 1 empty translation field/)
+    const sandbox = [...container.querySelectorAll('button')].find(button => button.textContent === 'Publish to sandbox')!
+    const sandboxStatus = () => container.querySelector('[role="status"]')?.textContent
+    assert.equal(sandboxStatus(), '')
+    await act(async () => sandbox.click())
+    assert.equal(sandboxStatus(), 'Publishing to sandbox…')
+    assert.ok(container.querySelector('.cms-publish-spinner'))
+    modified = false
+    await act(async () => reportSandboxStatus?.('published'))
+    assert.equal(sandboxStatus(), 'Published to sandbox')
+    assert.equal(container.querySelector('.cms-publish-spinner'), null)
+    modified = true
+    await render()
+    assert.equal(sandboxStatus(), '')
+    await act(async () => { sandbox.click(); reportSandboxStatus?.('failed') })
+    assert.equal(sandboxStatus(), 'Sandbox publish failed')
+    assert.equal(container.querySelector('.cms-publish-spinner'), null)
     permission = false; await render()
     assert.equal([...container.querySelectorAll('button')].some(button => /Publish to/.test(button.textContent ?? '')), false)
     window.happyDOM.setURL('https://meanpack.serviettelab.com/admin/collections/pages/7'); permission = true; await render()

@@ -298,7 +298,7 @@ for (const [name, custom, localizeStatus, expectedAll] of [
       hasLocalizeStatusEnabled, formatAdminURL, qs,
       localeCode: 'kh', api: '/api', collectionSlug: 'pages', globalSlug: undefined, id: 42,
       uploadStatus: 'idle',
-      submit: async (options: typeof submissions[number]) => { submissions.push(options) },
+      submitPublish: async (options: typeof submissions[number]) => { submissions.push(options) },
     }
     await new Function(...Object.keys(scope), `${publishSetup}\nreturn (${publishCallback.getText(publishSource)})();`)(...Object.values(scope))
     assert.equal(submissions.length, 1)

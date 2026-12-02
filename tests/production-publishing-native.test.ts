@@ -58,6 +58,37 @@ test('native Roomchang production releases freeze reviewed preview content and i
       assert.equal(response.status, 200, await response.clone().text())
       return response.json()
     }
+    await t.test('a Roomchang editor can draft, publish to sandbox and promote Khmer Facilities copy using their browser session', async () => {
+      const doc = await cms.create({ collection: 'website-text', user: editor, overrideAccess: false, locale: 'en',
+        data: { tenant: tenant.id, page: 'facilities', copy: { 'facilities.hero.title': 'Fixture Facilities' }, _status: 'published' } })
+      const route = `website-text/${doc.id}`
+      const promoteRoute = `production-publishing/${route}?locale=kh`
+      const khTitle = 'មន្ទីរព្យាបាល'
+      const save = async (draft: boolean) => {
+        const opened = await cms.findByID({ collection: 'website-text', id: doc.id, locale: 'kh',
+          draft: true, user: editor, overrideAccess: false })
+        const response = await invoke(`${route}?locale=kh&depth=0&${draft ? 'draft=true&fallback-locale=null' : 'publishSpecificLocale=kh'}`, {
+          method: 'PATCH', headers: cookieHeaders, body: JSON.stringify({
+            tenant: tenant.id, copy: { 'facilities.hero.title': khTitle },
+            _status: draft ? 'draft' : 'published', _editorialRevision: opened._editorialRevision,
+          }),
+        })
+        assert.equal(response.status, 200, await response.clone().text())
+      }
+      const read = async (collection: string) => (await (await invoke(`${collection}?locale=kh&where[page][equals]=facilities`)).json()).docs
+      await save(true)
+      assert.notEqual((await read('website-text'))[0].copy['facilities.hero.title'], khTitle)
+      await save(false)
+      assert.equal((await read('website-text'))[0].copy['facilities.hero.title'], khTitle)
+      assert.deepEqual(await read('production-content/website-text'), [])
+      const status = await invoke(promoteRoute, { headers: cookieHeaders })
+      assert.equal(status.status, 200, await status.clone().text())
+      const { previewRevision } = await status.json()
+      const release = await invoke(promoteRoute, { method: 'POST', headers: cookieHeaders,
+        body: JSON.stringify({ action: 'publish', expectedRevision: previewRevision }) })
+      assert.equal(release.status, 200, await release.clone().text())
+      assert.equal((await read('production-content/website-text'))[0].copy['facilities.hero.title'], khTitle)
+    })
     await t.test('draft and preview publication do not create a production release', async () => {
       assert.deepEqual((await publicDocs()).docs, [])
       assert.equal((await status()).canPublish, false)
