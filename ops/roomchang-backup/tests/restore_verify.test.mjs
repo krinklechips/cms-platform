@@ -65,6 +65,9 @@ test('real custom archive restores records/history/sequences with lossless hashe
     finally { if (inheritedHost === undefined) delete process.env.PGHOST; else process.env.PGHOST = inheritedHost }
     assert.equal(result.report.status, 'passed-public-application-restore')
     assert.equal(result.report.clusterStopped, true)
+    assert.match(result.report.archive.sourceVersion, /^18\./)
+    assert.match(result.report.archive.dumpVersion, /^18\./)
+    assert.match(await readFile(path.join(path.dirname(result.evidencePath), 'archive.toc'), 'utf8'), /TABLE DATA auth users/)
     assert.equal(result.report.local.listen, '')
     assert.equal(result.report.local.tcpAddress, null)
     assert.equal(result.report.inventory.tables.length, 2)

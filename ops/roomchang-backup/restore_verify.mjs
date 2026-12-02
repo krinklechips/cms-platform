@@ -191,19 +191,24 @@ export async function verifyArchive(options) {
   const handle = await open(options.archive, 'r')
   try { const header = Buffer.alloc(5); await handle.read(header, 0, 5, 0); if (header.toString() !== 'PGDMP') throw new Error('A custom-format pg_dump archive is required') } finally { await handle.close() }
   const archiveSha256 = await digest(options.archive)
-  const toc = parseTOC(await command('pg_restore', ['--list', options.archive]))
+  const listing = await command('pg_restore', ['--list', options.archive])
+  const toc = parseTOC(listing)
   const selection = selectApplicationTOC(toc)
   const cluster = await startLocalCluster(options.label)
   const evidencePath = path.join(cluster.directory, 'verification.json')
   const report = { label: options.label, startedAt: new Date().toISOString(), scope: 'Local public application schema/data rehearsal; NOT a full Supabase platform restore',
-    status: 'failed', archive: { path: options.archive, sha256: archiveSha256 }, local: cluster.state,
+    status: 'failed', archive: { path: options.archive, sha256: archiveSha256,
+      sourceVersion: /^;\s+Dumped from database version: (.+)$/m.exec(listing)?.[1] ?? null,
+      dumpVersion: /^;\s+Dumped by pg_dump version: (.+)$/m.exec(listing)?.[1] ?? null }, local: cluster.state,
     sourceComparison: options.expected ? 'pending' : 'NOT PERFORMED: no source snapshot manifest supplied',
     included: selection.included, omitted: selection.omitted,
     limitations: ['Managed schemas/global objects are omitted individually above; original full archive is retained unchanged.',
       'Ownership and ACL/default privileges are not restored; roles/passwords require separate reviewed reconstruction.',
       'Vault keys, platform configuration, managed extensions and media/object bytes are not verified.',
+      'Local PG18/C collation is a rehearsal environment; source database settings/collation and provider runtime behavior are not reproduced.',
       'A successful local restore/hash inventory alone does not establish equality with the live source.'] }
   try {
+    await writeFile(path.join(cluster.directory, 'archive.toc'), listing, { mode: 0o600, flag: 'wx' })
     const list = path.join(cluster.directory, 'application.toc')
     await writeFile(list, selection.included.map(entry => entry.line).join('\n') + '\n', { mode: 0o600, flag: 'wx' })
     await cluster.pg('pg_restore', ['--exit-on-error', '--single-transaction', '--no-owner', '--no-privileges', '--no-password', '--use-list', list, '--dbname', cluster.database, options.archive], { timeout: 900_000 })
