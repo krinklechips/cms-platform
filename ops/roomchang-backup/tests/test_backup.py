@@ -1,6 +1,7 @@
 """Run the real runner with harmless executable fixtures, never database connections."""
 import base64
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,7 @@ import unittest
 
 
 RUNNER = Path(__file__).resolve().parents[1] / "backup.py"
+PG_TEST_BIN = Path(os.environ.get("ROOMCHANG_TEST_PG_BIN", "/opt/homebrew/opt/postgresql@18/bin"))
 FIXTURE = r'''
 import base64, json, os, pathlib, sys, time
 root = pathlib.Path(__file__).parent
@@ -34,7 +36,7 @@ if kind == "psql":
     print(json.dumps(dict(server_version_num=mode.get("server",170006), current_user=mode.get("current_user","roomchang_backup"),
         database="postgres", read_only="on", ssl=mode.get("ssl",True), flags=flags,
         read_all_data=True, dangerous_memberships=mode.get("dangerous_memberships",[]),
-        large_objects=mode.get("large_objects",0), unreadable_large_objects=mode.get("unreadable_large_objects",0),
+        large_objects=mode.get("large_objects",0),
         roles=[{"name":"postgres","superuser":True}], memberships=memberships)))
 elif kind == "pg_dump":
     if mode.get("sleep"): time.sleep(mode["sleep"])
@@ -102,6 +104,7 @@ class BackupTest(unittest.TestCase):
         manifest = json.loads((bundle / "manifest.json").read_text())
         self.assertEqual(manifest["status"],"complete")
         self.assertEqual([x["name"] for x in manifest["sources"]],["cms","website"])
+        self.assertTrue(all(x["large_object_policy"]=="zero_only" for x in manifest["sources"]))
         self.assertEqual(len(manifest["files"]),4)
         self.assertEqual(bundle.stat().st_mode & 0o777,0o700)
         for entry in manifest["files"]:
@@ -172,7 +175,7 @@ class BackupTest(unittest.TestCase):
     def test_preflight_rejects_unsafe_or_incomplete_sources_before_dump(self):
         for mode in ({"flags":{"superuser":True}}, {"flags":{"create_role":True}},
                      {"flags":{"bypass_rls":False}}, {"ssl":False}, {"server":180000},
-                     {"current_user":"postgres"}, {"unreadable_large_objects":1},
+                     {"current_user":"postgres"}, {"large_objects":1},
                      {"dangerous_memberships":["pg_write_all_data"]}):
             with self.subTest(mode=mode):
                 (self.bin / "calls.jsonl").unlink(missing_ok=True)
@@ -182,6 +185,14 @@ class BackupTest(unittest.TestCase):
                 calls = [json.loads(x) for x in call_file.read_text().splitlines()] if call_file.exists() else []
                 self.assertTrue([x for x in calls if x["kind"]=="psql"])
                 self.assertFalse([x for x in calls if x["kind"]=="pg_dump" and "--version" not in x["args"]])
+
+    def test_large_objects_fail_closed_with_explicit_coverage_limit(self):
+        self.mode({"large_objects":1})
+        result=self.run_backup()
+        self.assertNotEqual(result.returncode,0)
+        status=json.loads((self.destination / "latest-status.json").read_text())
+        self.assertEqual(status["code"],"unsupported_large_objects")
+        self.assertFalse(self.bundles())
 
     def test_concurrent_run_cannot_change_active_run_or_status(self):
         self.mode({"sleep":0.7})
@@ -295,6 +306,73 @@ class BackupTest(unittest.TestCase):
             self.assertFalse(list(self.destination.glob(".incomplete-*")))
         finally:
             if process.poll() is None: process.kill(); process.communicate()
+
+
+@unittest.skipUnless((PG_TEST_BIN / "postgres").exists() and os.geteuid()!=0,
+                     "Set ROOMCHANG_TEST_PG_BIN to PostgreSQL17+ binaries; initdb needs a non-root user")
+class NativePreflightSQLTest(unittest.TestCase):
+    """Compile and execute the exact production SQL against a private real server."""
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp=tempfile.TemporaryDirectory(prefix="rcpg-",dir=Path("/tmp").resolve())
+        cls.root=Path(cls.tmp.name)
+        cls.socket=cls.root / "socket"
+        cls.socket.mkdir(mode=0o700)
+        cls.env={"PATH":"/usr/bin:/bin","LANG":"C","HOME":str(cls.root),
+                 "PGHOST":str(cls.socket),"PGUSER":"fixture_owner","PGDATABASE":"postgres"}
+        initialized=subprocess.run([str(PG_TEST_BIN / "initdb"),"-D",str(cls.root / "data"),
+            "--username=fixture_owner","--auth-local=trust","--auth-host=reject","--no-locale"],
+            env=cls.env,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,text=True,timeout=30)
+        if initialized.returncode:
+            cls.tmp.cleanup()
+            raise RuntimeError(initialized.stderr)
+        cls.log=(cls.root / "postgres.log").open("w")
+        cls.process=subprocess.Popen([str(PG_TEST_BIN / "postgres"),"-D",str(cls.root / "data"),
+            "-h","","-k",str(cls.socket)],env=cls.env,stdout=cls.log,stderr=cls.log)
+        deadline=time.monotonic()+15
+        while time.monotonic()<deadline:
+            ready=cls.query("SELECT 1")
+            if ready.returncode==0: break
+            time.sleep(0.05)
+        else:
+            cls.tearDownClass()
+            raise RuntimeError("Private PostgreSQL fixture did not start")
+        spec=importlib.util.spec_from_file_location("roomchang_backup",RUNNER)
+        cls.runner=importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.runner)
+
+    @classmethod
+    def query(cls, sql, *, read_only=False):
+        env=dict(cls.env)
+        if read_only: env["PGOPTIONS"]="-c default_transaction_read_only=on"
+        return subprocess.run([str(PG_TEST_BIN / "psql"),"--no-psqlrc","--no-password",
+            "--tuples-only","--no-align","--set=ON_ERROR_STOP=1","--command",sql],
+            env=env,capture_output=True,text=True,timeout=15)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.process.terminate()
+        try: cls.process.wait(timeout=10)
+        except subprocess.TimeoutExpired: cls.process.kill(); cls.process.wait()
+        cls.log.close()
+        cls.tmp.cleanup()
+
+    def test_exact_preflight_sql_executes_and_reports_large_object_presence(self):
+        result=self.query(self.runner.PREFLIGHT_SQL,read_only=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        metadata=json.loads(result.stdout)
+        self.assertEqual(metadata["large_objects"],0)
+        self.assertNotIn("unreadable_large_objects",metadata)
+        self.assertEqual(metadata["read_only"],"on")
+        self.assertGreaterEqual(metadata["server_version_num"],170000)
+        created=self.query("SELECT lo_create(0)")
+        self.assertEqual(created.returncode,0,created.stderr)
+        try:
+            result=self.query(self.runner.PREFLIGHT_SQL,read_only=True)
+            self.assertEqual(result.returncode,0,result.stderr)
+            self.assertEqual(json.loads(result.stdout)["large_objects"],1)
+        finally:
+            self.query("SELECT lo_unlink("+str(int(created.stdout.strip()))+")")
 
 
 if __name__ == "__main__":

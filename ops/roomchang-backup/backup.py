@@ -37,8 +37,6 @@ SELECT json_build_object(
    AND (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolname IN
    ('pg_write_all_data','pg_read_server_files','pg_write_server_files','pg_execute_server_program'))),
  'large_objects', (SELECT count(*) FROM pg_largeobject_metadata),
- 'unreadable_large_objects', (SELECT count(*) FROM pg_largeobject_metadata
-   WHERE NOT has_largeobject_privilege(oid,'SELECT')),
  'roles', (SELECT COALESCE(json_agg(json_build_object('name',rolname,'superuser',rolsuper,
    'inherit',rolinherit,'create_role',rolcreaterole,'create_db',rolcreatedb,
    'can_login',rolcanlogin,'replication',rolreplication,'bypass_rls',rolbypassrls,
@@ -154,8 +152,8 @@ def preflight(config, source, env):
         raise BackupError("unsafe_or_incomplete_backup_role")
     if int(match[1]) < int(meta["server_version_num"]) // 10000:
         raise BackupError("client_older_than_server")
-    if meta["unreadable_large_objects"] != 0:
-        raise BackupError("unreadable_large_objects")
+    if meta["large_objects"] != 0:
+        raise BackupError("unsupported_large_objects")
     return meta
 
 
@@ -274,7 +272,8 @@ def run(config):
                     "roles":meta["roles"], "memberships":meta["memberships"],
                     "note":"Password hashes are intentionally excluded. Review before reconstructing roles."})
                 manifest["sources"].append({"name":name, "project_ref":source["expected_project_ref"],
-                    "server_version_num":meta["server_version_num"], "large_objects":meta["large_objects"]})
+                    "server_version_num":meta["server_version_num"], "large_objects":meta["large_objects"],
+                    "large_object_policy":"zero_only"})
             for path in sorted(pending.iterdir()):
                 digest = hashlib.sha256()
                 with path.open("rb") as archive:
