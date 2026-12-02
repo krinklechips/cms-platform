@@ -21,9 +21,10 @@ export function backupObjectPath(directory, key) {
 }
 
 function canonical(value) {
+  // Code-unit ordering preserves fingerprints made before the comparator was explicit.
   if (Array.isArray(value)) return value.map(canonical)
   if (value !== null && typeof value === 'object') {
-    return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]))
+    return Object.fromEntries(Object.keys(value).sort((a, b) => a < b ? -1 : Number(a > b)).map(key => [key, canonical(value[key])]))
   }
   return value
 }

@@ -200,7 +200,10 @@ export const getPreviewUrl: Exclude<LivePreviewConfig['url'], string | null | un
   const page = await getRoomchangPreviewPath(collection, data ?? {}, loc, req)
   if (page === null) return null
 
-  const site = (process.env.DUMMY_SITE_URL || 'http://localhost:3200').replace(/\/+$/, '')
+  const configuredSite = process.env.DUMMY_SITE_URL || 'http://localhost:3200'
+  let end = configuredSite.length
+  while (end > 0 && configuredSite[end - 1] === '/') end--
+  const site = configuredSite.slice(0, end)
   const target = `/${loc}${page}`
   const secret = process.env.PREVIEW_SECRET
   return secret
