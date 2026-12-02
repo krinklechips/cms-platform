@@ -12,7 +12,7 @@ services:
     branch: main
     buildCommand: npm ci && npm run build
     startCommand: npm run start
-    healthCheckPath: /admin/login
+    healthCheckPath: /api/users/me
     envVars:
       - key: NODE_VERSION
         value: 22.23.4
