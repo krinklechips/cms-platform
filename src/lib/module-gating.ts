@@ -126,9 +126,9 @@ const composeWriteAccess =
     if (!args.req.user) return false
 
     if (operation === 'create') {
-      // getEntityPermissions supplies collectionConfig; native create access
-      // does not. A discovery grant must not authorize a targetless write.
-      if (args.data === undefined && args.id === undefined && args.collectionConfig?.slug === slug) {
+      // Payload Admin checks Create New with status-only data. Only the
+      // internal permission check supplies collectionConfig to create access.
+      if (args.id === undefined && args.collectionConfig?.slug === slug && !Object.hasOwn(args.data ?? {}, 'tenant')) {
         const ids = await entitledMemberships(args.req, slug)
         return ids.length ? intersectAccess(existingResult, { tenant: { in: ids } }) : false
       }
