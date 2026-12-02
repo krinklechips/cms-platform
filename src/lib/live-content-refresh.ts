@@ -53,8 +53,12 @@ const tableOf = (c: Collection) => c.replaceAll('-', '_')
 export const sha256 = (bytes: string | Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
 // Keep code-unit ordering compatible with every existing refresh manifest/hash.
 const compareKeys = (a: string, b: string): number => a < b ? -1 : Number(a > b)
-const canonical = (v: any): any => v instanceof Date ? v.toISOString() : Array.isArray(v) ? v.map(canonical)
-  : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort(compareKeys).map(k => [k, canonical(v[k])])) : v
+const canonical = (v: any): any => {
+  if (v instanceof Date) return v.toISOString()
+  if (Array.isArray(v)) return v.map(canonical)
+  if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).sort(compareKeys).map(k => [k, canonical(v[k])]))
+  return v
+}
 export const hashJSON = (value: unknown): string => sha256(JSON.stringify(canonical(value)))
 const eq = (a: unknown, b: unknown) => hashJSON(a) === hashJSON(b)
 const key = (c: Pick<Cell, 'collection' | 'sourceId' | 'locale' | 'field'>) => [c.collection, c.sourceId, c.locale, c.field].join('|')
