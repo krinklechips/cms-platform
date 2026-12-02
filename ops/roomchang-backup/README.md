@@ -72,3 +72,36 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s ops/roomchang-backup/t
 ```
 
 PostgreSQL references: [pg_dump](https://www.postgresql.org/docs/17/app-pgdump.html), [TLS validation](https://www.postgresql.org/docs/17/libpq-ssl.html), [connection environment](https://www.postgresql.org/docs/17/libpq-envars.html), [predefined roles](https://www.postgresql.org/docs/17/predefined-roles.html).
+
+## Independent encrypted Mac mirror
+
+`mirror.py` is a separate Python 3.9+ pull job for the Mac. It needs only the existing SSH alias and trusted host key, not source database credentials or an age private identity on the VM. SSH enforces `BatchMode=yes`, a 15-second connection timeout, `StrictHostKeyChecking=yes`, and disabled agent/X11/port forwarding. Host-key enrollment belongs to the operator; this job will not accept an unknown key.
+
+Keep its private JSON config outside Git with mode `0600`, and keep the destination directory mode `0700`. For example:
+
+```json
+{
+  "ssh_target": "backup-vm",
+  "local_dir": "/Users/OWNER/Library/Application Support/RoomchangBackups",
+  "remote_dir": "/var/lib/roomchang-backup",
+  "binaries": { "ssh": "/usr/bin/ssh" }
+}
+```
+
+`remote_dir` must contain the dated bundle folders directly. The SSH target accepts only an alias of letters/digits/underscores/dots/hyphens, with no username, shell syntax or command options. A fixed read-only Python program lists complete bundles and streams only `manifest.json`, `SHA256SUMS`, and the four encrypted files derived from the two safe source names. It opens each remote path component and file with `O_NOFOLLOW`; neither SCP nor recursive copying/extraction is used. No remote writes, database connections or VM decryption keys are needed.
+
+```sh
+/absolute/path/to/python3 /absolute/path/to/mirror.py --config /absolute/private/mirror.json
+```
+
+The mirror stages a private directory, validates the exact six filenames, complete manifest, encrypted file headers, byte lengths, all four SHA-256 values, and agreement with `SHA256SUMS`, then renames the bundle atomically. Local files are `0600`. Existing local copies are reverified and reused, never overwritten or automatically repaired. The mirror never deletes/prunes old copies and never uses `--delete`; monitor Mac disk space separately. Previously mirrored immutable bundles are not downloaded again to audit their remote copies.
+
+`latest-mirror-status.json` is sanitized and atomically updated. Exit `0` means the latest verified available bundle is no more than 36 hours old; exit `1` means stale/no available bundle, network/read/checksum failure, unsafe metadata or another failure. Exit `2` means another mirror already holds the local lock and status is left untouched. Failures preserve earlier copies. Stale complete archives may still be copied as recovery material, but they never produce a successful freshness status. Check both status and last successful archive time; no external alerts are implemented.
+
+Root installs the Mac LaunchAgent separately with absolute `ProgramArguments`, `RunAtLoad=true` and `StartInterval=21600` (six hours), private log paths, and this config. Recurrence depends on the Mac being available/awake and able to connect; it is not an always-on off-device service. The VM's daily timer operates independently. Initial successful mirroring does not prove future copies will occur while the Mac is unavailable.
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s ops/roomchang-backup/tests -p test_mirror.py -v
+```
+
+Tests execute the exact remote reader through a local SSH fixture and real file streams; they do not contact any external host or verify the operator's real SSH configuration.
