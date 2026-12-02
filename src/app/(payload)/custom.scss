@@ -423,14 +423,26 @@ body:has(.cms-tenant-nav) {
   .cms-meanpack-sections p, .cms-meanpack-activity p, .cms-meanpack-enquiries { font-size: 13px; }
   .cms-meanpack-activity ul { padding-inline-start: 20px; }
 }
-/* Staged publication is adjacent to the native editor controls, without changing preview layout. */
+/* Roomchang's four primary actions share Payload's native control row. */
+.cms-preview-action.cms-compact-preview {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  margin-inline-end: 0;
+}
+.doc-controls:has(.cms-compact-preview) {
+  .doc-controls__wrapper { align-items: center; }
+  .doc-controls__controls-wrapper,
+  .doc-controls__controls { align-items: center; }
+  .doc-controls__controls { column-gap: 8px; row-gap: 8px; }
+  .cms-preview-toggle { white-space: nowrap; }
+}
 .cms-production-actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 8px;
   font-size: 12px;
-  padding: 8px 0;
-  small { flex-basis: 100%; color: var(--theme-elevation-600); }
-  details p { max-width: 300px; }
+  .btn { white-space: nowrap; }
+  .cms-production-badge { color: var(--theme-elevation-600); white-space: nowrap; }
 }

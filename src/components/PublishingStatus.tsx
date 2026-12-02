@@ -5,10 +5,12 @@ import { Button, ExternalLinkIcon, MinimizeMaximizeIcon, useDocumentDrawerContex
 import { publishingState } from '@/lib/publishing-state'
 import { observePreviewToolbarLayout } from '../lib/preview-toolbar-layout'
 import { TranslationStatus } from './TranslationStatus'
-import { ProductionPublishButton } from './ProductionPublishButton'
+import { useRoomchangWorkspace } from '../lib/roomchang-workspace'
+import { RoomchangPreviewControl } from './RoomchangPreviewControl'
 
 export const PublishingStatus = () => {
-  const { collectionSlug, id, hasPublishedDoc, unpublishedVersionCount } = useDocumentInfo()
+  const roomchang = useRoomchangWorkspace()
+  const { collectionSlug, id, hasPublishedDoc, hasSavePermission, unpublishedVersionCount } = useDocumentInfo()
   const { drawerSlug } = useDocumentDrawerContext()
   const { breakpoints: { m: mobile } } = useWindowInfo()
   const modified = useFormModified()
@@ -17,7 +19,7 @@ export const PublishingStatus = () => {
   const initializedEditor = useRef<string | null>(null)
   const actionRef = useRef<HTMLDivElement | null>(null)
   const editor = `${collectionSlug}:${id}`
-  const canPreview = Boolean(id && !drawerSlug && isLivePreviewEnabled && url)
+  const canPreview = Boolean(!roomchang && id && !drawerSlug && isLivePreviewEnabled && url)
   const panelOpen = isLivePreviewing && previewWindowType === 'iframe'
 
   useLayoutEffect(() => {
@@ -36,10 +38,10 @@ export const PublishingStatus = () => {
     if (previewWindowType !== 'iframe') setPreviewWindowType('iframe')
     setIsLivePreviewing(!panelOpen)
   }
+  if (roomchang) return !hasSavePermission ? <RoomchangPreviewControl /> : null
   return (
     <div className="cms-preview-action" ref={actionRef}>
       <TranslationStatus />
-      <ProductionPublishButton />
         <span className={modified || processing ? 'cms-pending-state' : 'cms-sr-only'} role="status" aria-live="polite">
           {publishingState({ modified, processing, hasPublishedDoc, unpublishedVersionCount })}
         </span>
