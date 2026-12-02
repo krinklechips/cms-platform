@@ -5,6 +5,7 @@ import { getHostTenant } from './host-scope'
 import { lockEditorialDocument, canonicalEditorialID } from './editorial-lock'
 import { allowCMSBrowserWrite } from './cms-browser-security'
 import { getRoomchangPreviewPath } from './preview-routes'
+import { queueRoomchangProductionRefresh } from './production-revalidation'
 
 type Doc = Record<string, unknown>
 type ID = string | number
@@ -212,7 +213,10 @@ const publishing: Endpoint['handler'] = async req => {
     if (Object.keys(body).some(key => !['action', 'expectedRevision'].includes(key)) || !['publish', 'unpublish'].includes(String(body.action))) throw new APIError('Only an action and expectedRevision may be submitted.', 400)
     if (!Object.hasOwn(body, 'expectedRevision') || body.expectedRevision !== current.previewRevision) throw new APIError('Preview changed since it was reviewed. Review the latest preview and retry.', 409)
     const result = await writeProductionRelease(req, { tenant: tenant.id, collection, id, locale, action: body.action as 'publish' | 'unpublish', actorID, snapshots })
-    if (owned) await commitTransaction(req)
+    if (owned) {
+      await commitTransaction(req)
+      queueRoomchangProductionRefresh(collection)
+    }
     return json({ ...result, previewUrl })
   } catch (error) {
     if (owned) await killTransaction(req)
