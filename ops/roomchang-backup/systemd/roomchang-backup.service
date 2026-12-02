@@ -1,0 +1,38 @@
+[Unit]
+Description=Encrypted Roomchang database backups
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=roomchang-backup
+Group=roomchang-backup
+ExecStart=/usr/bin/python3 /opt/roomchang-backup/backup.py --config /etc/roomchang-backup/config.json
+StateDirectory=roomchang-backup
+StateDirectoryMode=0700
+ReadWritePaths=/var/lib/roomchang-backup
+UMask=0077
+TimeoutStartSec=4h
+KillMode=control-group
+Nice=10
+CPUQuota=35%
+IOWeight=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+MemoryMax=768M
+TasksMax=64
+LimitCORE=0
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
