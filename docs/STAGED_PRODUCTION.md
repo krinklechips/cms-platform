@@ -20,6 +20,12 @@ Migration `20261202_140000_production_releases` creates only `production_release
 
 Production remains empty until explicit publication or bootstrap. Switch the website to `/api/production-content` only after release records have been verified. Public responses require revalidation; the website owns the bounded refresh cache.
 
+## Production cache refresh
+
+Set the same `ROOMCHANG_PRODUCTION_REVALIDATE_SECRET` in the Render CMS and the Roomchang production Vercel environment. Deploy the website receiver before enabling the CMS sender.
+
+After a production publish or unpublish commits, the CMS notifies `https://www.roomchang.com/api/revalidate-production` with only the collection slug. Pages that read that collection refresh on a subsequent visit, across languages. Vercel can serve its last successful response while refreshing. If notification fails, the website's existing timed refresh still applies. Editorial saves and sandbox publishes do not use the production webhook.
+
 ## Initial bootstrap
 
 Use the real CMS server environment privately, including the existing storage configuration. Do not paste credentials into commands or logs. The script does not apply migrations.
