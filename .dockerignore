@@ -1,0 +1,11 @@
+.git
+node_modules
+.next
+.env*
+*.db
+*.pem
+.*-password.txt
+media
+coverage
+test-results
+playwright-report

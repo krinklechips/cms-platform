@@ -16,7 +16,7 @@ type Reply = { id?: number; result?: Record<string, unknown>; error?: { message:
 type Pending = { resolve: (value: Record<string, unknown>) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }
 
 async function launchBrowser() {
-  assert.ok(chromiumExecutable && existsSync(chromiumExecutable), 'Chromium required: set ROOMCHANG_TYPOGRAPHY_BROWSER or use scripts/test-typography.mjs --browser <executable>.')
+  assert.ok(chromiumExecutable && existsSync(chromiumExecutable), 'Install Chromium or set ROOMCHANG_TYPOGRAPHY_BROWSER.')
   const directory = await mkdtemp(join(tmpdir(), 'typography-chromium-'))
   const child = spawn(chromiumExecutable, [
     '--headless=new', '--remote-debugging-pipe', '--no-startup-window', '--no-first-run',
