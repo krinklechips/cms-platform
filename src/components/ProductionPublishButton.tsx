@@ -1,10 +1,11 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
-import { Button, useConfig, useDocumentInfo, useFormModified, useFormProcessing, useLocale } from '@payloadcms/ui'
+import { Button, PopupList, useConfig, useDocumentInfo, useFormModified, useFormProcessing, useLocale } from '@payloadcms/ui'
 import { formatAdminURL } from 'payload/shared'
+import { useRoomchangWorkspace } from '../lib/roomchang-workspace'
 
-type ReleaseState = { endpoint: string; previewRevision: string | null; canPublish: boolean; productionPublished: boolean; releasedAt?: string | null; previewUrl?: string | null }
+type ReleaseState = { endpoint: string; previewRevision: string | null; productionRevision?: string | null; canPublish: boolean; productionPublished: boolean; releasedAt?: string | null; previewUrl?: string | null }
 
 /** Native Payload remains the preview editor; production always promotes its saved public revision. */
 export const ProductionPublishButton = () => {
@@ -16,7 +17,7 @@ export const ProductionPublishButton = () => {
   const [loaded, setState] = useState<ReleaseState | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const roomchang = typeof window !== 'undefined' && (window.location.hostname === 'roomchang.serviettelab.com' || window.location.hostname === 'roomchang.localhost')
+  const roomchang = useRoomchangWorkspace()
   const enabled = roomchang && Boolean(info.id && info.hasPublishPermission) && info.collectionSlug !== 'meanpack-websites'
   const endpoint = formatAdminURL({ apiRoute: config.routes.api,
     path: `/production-publishing/${encodeURIComponent(info.collectionSlug ?? '')}/${encodeURIComponent(String(info.id))}?locale=${encodeURIComponent(String(locale.code))}` })
@@ -32,7 +33,7 @@ export const ProductionPublishButton = () => {
       if (!controller.signal.aborted) { setState({ ...result, endpoint }); setError('') }
     }).catch(error => { if (!controller.signal.aborted) setError(error.message) })
     return () => controller.abort()
-  }, [enabled, endpoint, modified, processing, info.hasPublishedDoc, info.unpublishedVersionCount])
+  }, [enabled, endpoint, modified, processing, info.hasPublishedDoc, info.unpublishedVersionCount, info.lastUpdateTime])
 
   if (!enabled) return null
   const publish = async (action: 'publish' | 'unpublish') => {
@@ -49,16 +50,25 @@ export const ProductionPublishButton = () => {
       setError(error instanceof Error ? error.message : 'Production publication failed. Reload and retry.')
     } finally { setBusy(false) }
   }
-  const disabled = busy || processing || modified || !state?.canPublish || !state.previewRevision || info.uploadStatus === 'uploading'
-  return <div className="cms-production-actions" role="group" aria-label="Production publishing">
-    <span role="status">{busy ? 'Updating production…' : state?.productionPublished ? 'Production: published' : state ? 'Production: not published' : 'Production status pending'}</span>
-    {state?.previewUrl && <a href={state.previewUrl} target="_blank" rel="noreferrer">View published preview</a>}
-    <Button type="button" margin={false} size="medium" disabled={disabled} onClick={() => { void publish('publish') }}>Publish to production</Button>
-    {state?.productionPublished && <details><summary>Remove from production</summary>
-      <p>Removes this language from the public website. Preview and saved drafts stay available.</p>
-      <Button type="button" margin={false} buttonStyle="secondary" disabled={busy || modified || processing} onClick={() => { void publish('unpublish') }}>Unpublish from production</Button>
-    </details>}
-    <small>Publishes the saved preview for this language, including shared images. Draft changes stay private.</small>
+  const alreadyLive = Boolean(state?.productionPublished && state.previewRevision && state.productionRevision === state.previewRevision)
+  const reason = busy || processing ? 'Wait for the current save or publication to finish.'
+    : modified ? 'Publish your changes to preview before publishing to production.'
+      : info.uploadStatus === 'uploading' ? 'Wait for the upload to finish.'
+        : !state?.canPublish || !state.previewRevision ? 'Publish this language to preview first.'
+          : alreadyLive ? 'The saved preview is already live. Publish your draft changes to preview first.' : ''
+  const disabled = Boolean(reason)
+  const descriptionID = `production-state-${info.collectionSlug}-${info.id}-${locale.code}`
+  return <div className="cms-production-actions" role="group" aria-label="Production publishing" title={reason || undefined}>
+    <Button type="button" margin={false} size="medium" disabled={disabled} tooltip={reason || 'Publish the saved preview to the public website'}
+      extraButtonProps={{ 'aria-describedby': descriptionID }} onClick={() => { void publish('publish') }}
+      enableSubMenu={!busy && !processing}
+      SubMenuPopupContent={state?.previewUrl || state?.productionPublished ? ({ close }) => <PopupList.ButtonGroup>
+        {state.previewUrl && <Button el="anchor" buttonStyle="none" className="popup-button-list__button" margin={false} url={state.previewUrl} newTab>View published preview</Button>}
+        {state.productionPublished && <PopupList.Button disabled={busy || modified || processing} onClick={() => { close(); void publish('unpublish') }}>Unpublish from production</PopupList.Button>}
+      </PopupList.ButtonGroup> : undefined}
+    >Publish to production</Button>
+    <span role="status" aria-live="polite" className="cms-production-badge">{busy ? 'Updating…' : state?.productionPublished ? 'Live' : state ? 'Not live' : 'Checking…'}</span>
+    <span id={descriptionID} className="cms-sr-only">{reason}</span>
     {error && <span role="alert">{error}</span>}
   </div>
 }

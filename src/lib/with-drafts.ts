@@ -52,6 +52,8 @@ export const withDrafts = (config: CollectionConfig): CollectionConfig => {
           ],
           PublishButton: config.admin?.components?.edit?.PublishButton ??
             '/components/PreviewPublishButton#PreviewPublishButton',
+          SaveDraftButton: config.admin?.components?.edit?.SaveDraftButton ??
+            '/components/RoomchangSaveDraftButton#RoomchangSaveDraftButton',
         },
       },
     },
