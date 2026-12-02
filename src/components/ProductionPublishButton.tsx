@@ -1,8 +1,7 @@
 'use client'
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useModal } from '@faceless-ui/modal'
-import { Button, ConfirmationModal, PopupList, useConfig, useDocumentInfo, useFormModified, useFormProcessing, useLocale } from '@payloadcms/ui'
+import { Button, ConfirmationModal, PopupList, useConfig, useDocumentInfo, useFormModified, useFormProcessing, useLocale, useModal } from '@payloadcms/ui'
 import { formatAdminURL } from 'payload/shared'
 import { useRoomchangWorkspace } from '../lib/roomchang-workspace'
 
