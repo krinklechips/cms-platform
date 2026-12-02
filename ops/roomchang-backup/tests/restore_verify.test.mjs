@@ -44,6 +44,8 @@ test('real custom archive restores records/history/sequences with lossless hashe
   let result, failureEvidence
   try {
     await source.sql(`
+      ALTER SCHEMA public OWNER TO restore_local;
+      COMMENT ON SCHEMA public IS 'restore fixture';
       CREATE SCHEMA auth;
       CREATE TABLE auth.users (id bigint PRIMARY KEY);
       INSERT INTO auth.users VALUES (1);
