@@ -195,6 +195,8 @@ test('portal and tenant banner keep their branded admin destination without pref
   const trees = [await portal.default(), await banner.TenantNavBanner({ payload: {} })]
   hostTenant = null
   trees.push(await portal.default())
+  hostTenant = { name: 'Other tenant', slug: 'other-tenant', logoUrl: '/other-logo.png' }
+  trees.push(await portal.default())
   for (const tree of trees) {
     const links = internalLinks(tree)
     assert.equal(links.length, 1)
@@ -202,9 +204,12 @@ test('portal and tenant banner keep their branded admin destination without pref
     assert.equal(links[0].props.prefetch, false)
     assert.notEqual(links[0].type, 'a')
   }
-  assert.match(renderToStaticMarkup(trees[0]), /Roomchang.*Staff sign in/)
+  const roomchangPortal = renderToStaticMarkup(trees[0])
+  assert.match(roomchangPortal, /Roomchang.*Staff sign in/)
+  assert.doesNotMatch(roomchangPortal, /Content portal/)
   assert.match(renderToStaticMarkup(trees[1]), /Roomchang dashboard.*Preview workspace/)
   assert.match(renderToStaticMarkup(trees[2]), /Serviette Labs.*Sign in/)
+  assert.match(renderToStaticMarkup(trees[3]), /Other tenant.*Content portal.*Staff sign in/)
 })
 
 test('incomplete activity retains its retry and preview-only publishing warning', () => {

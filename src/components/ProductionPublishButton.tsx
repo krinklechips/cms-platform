@@ -3,6 +3,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button, ConfirmationModal, PopupList, useConfig, useDocumentInfo, useFormModified, useFormProcessing, useLocale, useModal } from '@payloadcms/ui'
 import { formatAdminURL } from 'payload/shared'
+import { publishingState } from '../lib/publishing-state'
 import { useRoomchangWorkspace } from '../lib/roomchang-workspace'
 
 type ReleaseStatus = { previewRevision: string | null; productionRevision?: string | null; canPublish: boolean; productionPublished: boolean; releasedAt?: string | null }
@@ -125,6 +126,10 @@ const ScopedProductionPublishButton = () => {
   const idleStatus = statusUnavailable ? 'Unavailable' : 'Checking…'
   const publishedStatus = alreadyLive ? 'Published to production' : 'Earlier version published'
   const productionStatus = state?.productionPublished ? publishedStatus : 'Not published'
+  const editorialStatus = modified || info.unpublishedVersionCount > 0
+    ? publishingState({ modified, processing, hasPublishedDoc: info.hasPublishedDoc, unpublishedVersionCount: info.unpublishedVersionCount })
+    : null
+  const status = editorialStatus ?? (state ? productionStatus : idleStatus)
   const progress = activeAction === 'unpublish' ? 'Unpublishing from production…' : 'Publishing to production…'
   const descriptionID = `production-state-${info.collectionSlug}-${info.id}-${locale.code}`
   const openConfirmation = () => {
@@ -149,7 +154,7 @@ const ScopedProductionPublishButton = () => {
     >Publish to production</Button>
     <span role="status" className="cms-production-badge cms-publish-progress">
       {busy && <span className="cms-publish-spinner" aria-hidden="true" />}
-      {busy ? progress : state ? productionStatus : idleStatus}
+      {busy ? progress : status}
     </span>
     <span id={descriptionID} className="cms-sr-only">{reason}</span>
     {error && <span role="alert">{error}</span>}

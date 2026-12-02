@@ -13,15 +13,17 @@ const sandboxStatus = {
 
 const RoomchangSandboxPublishButton = () => {
   const modified = useFormModified()
+  const { hasPublishPermission } = useDocumentInfo()
   const [phase, setPhase] = useState<keyof typeof sandboxStatus | null>(null)
   const status = phase && !(phase === 'published' && modified) ? sandboxStatus[phase] : ''
-  return <>
+  if (!hasPublishPermission) return null
+  return <div className="cms-sandbox-actions">
     <PublishButton label="Publish to sandbox" localeLabel="Publish to sandbox" onPublishStatusChange={setPhase} />
-    <span className={status ? 'cms-publish-progress' : 'cms-sr-only'} role="status">
+    <span className="cms-publish-progress" role="status">
       {phase === 'publishing' && <span className="cms-publish-spinner" aria-hidden="true" />}
       {status}
     </span>
-  </>
+  </div>
 }
 
 const RoomchangPublishControls = () => {
