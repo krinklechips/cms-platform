@@ -50,7 +50,7 @@ const recomputeEnabledCollections: CollectionBeforeChangeHook = async ({
     }
   }
 
-  return { ...data, enabledCollections: [...enabled].sort() }
+  return { ...data, enabledCollections: [...enabled].sort((a, b) => a < b ? -1 : Number(a > b)) }
 }
 
 /**

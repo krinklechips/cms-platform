@@ -54,10 +54,18 @@ const CreateMediaFolder: React.FC<{
   const [name, setName] = useState('')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const nameInput = useRef<HTMLInputElement>(null)
+  const restoreFocus = useRef(false)
   const pending = useRef<AbortController | null>(null)
   const onCreatedRef = useRef(onCreated)
   useLayoutEffect(() => { onCreatedRef.current = onCreated }, [onCreated])
   useEffect(() => () => pending.current?.abort(), [])
+  useEffect(() => {
+    if (open) nameInput.current?.focus()
+    else if (restoreFocus.current && !saving) { restoreFocus.current = false; trigger.current?.focus() }
+  }, [open, saving])
+  const close = () => { restoreFocus.current = true; setOpen(false) }
   let path = ''
   try { path = createMediaFolderPath(parent, name) } catch { /* Validation is shown on Create. */ }
   const create = async () => {
@@ -76,13 +84,13 @@ const CreateMediaFolder: React.FC<{
       const result = await response.json()
       if (!response.ok) throw new Error(result.errors?.[0]?.message || 'Could not create the folder. Try again.')
       if (String(result.catalog?.tenant?.id) !== String(catalog.tenant.id) || result.path !== next) throw new Error('Folder response did not match this workspace.')
-      if (!controller.signal.aborted) { onCreatedRef.current(result); setOpen(false); setName('') }
+      if (!controller.signal.aborted) { onCreatedRef.current(result); close(); setName('') }
     } catch (error) {
       if (!controller.signal.aborted) setError(error instanceof Error ? error.message : 'Could not create the folder. Try again.')
     } finally { if (!controller.signal.aborted) setSaving(false) }
   }
   return <div className="cms-media-folders__create">
-    <button type="button" className="cms-media-folders__new" disabled={disabled || saving} title="New folder"
+    <button ref={trigger} type="button" className="cms-media-folders__new" disabled={disabled || saving} title="New folder"
       aria-expanded={open} aria-controls={`${id}-panel`} onClick={() => {
         setParent(catalog.folders.some(folder => folder.path === incomingParent && folder.uploadable) ? incomingParent : '')
         setError(''); setOpen(!open)
@@ -90,7 +98,7 @@ const CreateMediaFolder: React.FC<{
     {open && <div id={`${id}-panel`} className="cms-media-folders__create-panel" role="group" aria-label="New folder"
       onKeyDown={event => {
         if (event.key === 'Enter') { event.preventDefault(); void create() }
-        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (!saving) setOpen(false) }
+        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (!saving) close() }
       }}>
       <label htmlFor={`${id}-parent`}>Parent folder</label>
       <select id={`${id}-parent`} value={parent} disabled={saving || disabled} onChange={event => setParent(event.target.value)}>
@@ -99,13 +107,13 @@ const CreateMediaFolder: React.FC<{
         </option>)}
       </select>
       <label htmlFor={`${id}-name`}>Folder name</label>
-      <input id={`${id}-name`} type="text" value={name} autoFocus maxLength={300} disabled={saving || disabled}
+      <input ref={nameInput} id={`${id}-name`} type="text" value={name} maxLength={300} disabled={saving || disabled}
         aria-invalid={Boolean(error)} onChange={event => { setName(event.target.value); setError('') }} />
       {path && <output className="cms-media-folders__path" htmlFor={`${id}-name`}>{path}</output>}
       {error && <p role="alert">{error}</p>}
       <div className="cms-media-folders__create-actions">
         <button type="button" disabled={saving || disabled} onClick={() => void create()}>{saving ? 'Creating...' : 'Create folder'}</button>
-        <button type="button" disabled={saving} onClick={() => setOpen(false)}>Cancel</button>
+        <button type="button" disabled={saving} onClick={close}>Cancel</button>
       </div>
     </div>}
   </div>
@@ -235,7 +243,7 @@ export const MediaUploadFolder: React.FC<{ path: string; readOnly?: boolean }> =
     const folder = mediaUploadFolderFor(api, tenantID, catalog)
     if (folder) setValue(folder)
   }, [api, catalog, error, tenantID, existing, readOnly, disabled, formInitializing, formProcessing, value, setValue])
-  if (existing) return <div className="field-type cms-media-folders__destination"><label>R2 folder</label><p>{data?.prefix || 'Original storage folder'}</p></div>
+  if (existing) return <div className="field-type cms-media-folders__destination"><span className="field-label">R2 folder</span><p>{data?.prefix || 'Original storage folder'}</p></div>
   return (
     <div className="field-type cms-media-folders__destination">
       <label htmlFor={id}>Upload folder</label>

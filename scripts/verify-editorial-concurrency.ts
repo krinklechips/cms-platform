@@ -126,6 +126,7 @@ try {
       secondOperationEntered: false }
     gate = active
     const writes: Promise<unknown>[] = []
+    const failures: unknown[] = []
     let observing = true
     try {
       const firstWrite = first()
@@ -149,13 +150,16 @@ try {
       assert.equal(serialized, true, 'Second writer must block before reading a stale editorial snapshot')
       if (secondIsUpdate) assert.equal(active.secondOperationEntered, false,
         'Serialization must run before existing beforeOperation hooks')
-    } finally {
-      observing = false
-      active.release.resolve()
+    } catch (error) { failures.push(error) }
+    observing = false
+    active.release.resolve()
+    try {
       const results = await bounded(Promise.allSettled(writes), 'writers complete after lock release')
-      gate = undefined
-      for (const result of results) if (result.status === 'rejected') throw result.reason
-    }
+      for (const result of results) if (result.status === 'rejected') failures.push(result.reason)
+    } catch (error) { failures.push(error) }
+    gate = undefined
+    if (failures.length === 1) throw failures[0]
+    if (failures.length > 1) throw new AggregateError(failures, 'Concurrency verification and writer cleanup failed')
   }
 
   await overlap(() => write('en', 'published-concurrently', false, 'first'),

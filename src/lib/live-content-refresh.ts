@@ -51,8 +51,9 @@ const fields: Record<Collection, readonly string[]> = { 'faq-items': ['question'
 const locales: readonly string[] = ['kh', 'cn']
 const tableOf = (c: Collection) => c.replaceAll('-', '_')
 export const sha256 = (bytes: string | Uint8Array): string => createHash('sha256').update(bytes).digest('hex')
+// Keep code-unit ordering compatible with every existing refresh manifest/hash.
 const canonical = (v: any): any => v instanceof Date ? v.toISOString() : Array.isArray(v) ? v.map(canonical)
-  : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canonical(v[k])])) : v
+  : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort((a, b) => a < b ? -1 : Number(a > b)).map(k => [k, canonical(v[k])])) : v
 export const hashJSON = (value: unknown): string => sha256(JSON.stringify(canonical(value)))
 const eq = (a: unknown, b: unknown) => hashJSON(a) === hashJSON(b)
 const key = (c: Pick<Cell, 'collection' | 'sourceId' | 'locale' | 'field'>) => [c.collection, c.sourceId, c.locale, c.field].join('|')
@@ -363,7 +364,7 @@ export async function readSQLState(query: SQLRead, identity: Identity, schema: s
   const history = await loadGraph(version, 'parent_id::text=$1', [identity.id])
   const parentColumns = metadata.filter(r => r.table_name === base + '_locales').map(r => r.column_name)
   const versionColumns = metadata.filter(r => r.table_name === version + '_locales').map(r => r.column_name)
-  const columns = parentColumns.filter(c => !['id', '_locale', '_parent_id'].includes(c) && versionColumns.includes('version_' + c)).sort()
+  const columns = parentColumns.filter(c => !['id', '_locale', '_parent_id'].includes(c) && versionColumns.includes('version_' + c)).sort((a, b) => a < b ? -1 : Number(a > b))
   return { identity: { collection: identity.collection, id: identity.id, sourceId: identity.sourceId, tenantId: identity.tenantId },
     parent, history, columns, links, ...config }
 }

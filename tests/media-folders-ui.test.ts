@@ -611,6 +611,7 @@ test('new uploads select the explicitly created folder, while a failed creation 
   assert.equal(value, 'doctors/portraits')
   assert.equal(container.querySelector('select')?.value, 'doctors/portraits')
   assert.deepEqual(writes, ['doctors', 'doctors/portraits'])
+  assert.equal(document.activeElement === button('New folder'), true, 'Successful creation restores trigger focus after saving finishes')
 })
 
 test('opening and cancelling folder creation does not submit the document or change its folder', async () => {
@@ -621,6 +622,28 @@ test('opening and cancelling folder creation does not submit the document or cha
   assert.equal(container.querySelector('input'), null)
   assert.deepEqual(posted, [])
   assert.deepEqual(writes, [])
+})
+
+test('folder creation returns keyboard focus to its trigger on cancel and Escape', async () => {
+  await render(MediaUploadFolder)
+  const trigger = button('New folder')
+  for (const cancel of ['Cancel', 'Escape']) {
+    trigger.focus()
+    await act(() => trigger.click())
+    const input = container.querySelector('input')!
+    assert.equal(document.activeElement === input, true, 'Opening the panel focuses the folder name')
+    if (cancel === 'Cancel') await act(() => button('Cancel').click())
+    else await act(() => input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }) as unknown as Event))
+    assert.equal(container.querySelector('input'), null)
+    assert.equal(document.activeElement === trigger, true, 'Closing the panel restores trigger focus')
+  }
+})
+
+test('an existing upload displays its storage folder without an unassociated form label', async () => {
+  documentID = 7; data = { prefix: 'roomchang/doctors' }
+  await render(MediaUploadFolder)
+  assert.match(container.textContent ?? '', /R2 folder.*roomchang\/doctors/)
+  assert.equal(container.querySelectorAll('label').length, 0)
 })
 
 test('returning from another tab refreshes folders without discarding an unsaved folder name', async () => {
