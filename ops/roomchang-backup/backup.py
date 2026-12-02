@@ -46,7 +46,8 @@ SELECT json_build_object(
    ORDER BY rolname),'[]'::json) FROM pg_roles),
  'memberships', (SELECT COALESCE(json_agg(json_build_object(
    'role',pg_get_userbyid(roleid),'member',pg_get_userbyid(member),
-   'grantor',pg_get_userbyid(grantor),'admin_option',admin_option)),'[]'::json)
+   'grantor',pg_get_userbyid(grantor),'admin_option',admin_option,
+   'inherit_option',inherit_option,'set_option',set_option)),'[]'::json)
    FROM pg_auth_members)
 );
 """

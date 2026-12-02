@@ -26,11 +26,16 @@ if kind == "psql":
         print("postgresql://admin:fixture-secret@host " + os.environ["PGPASSWORD"], file=sys.stderr); sys.exit(3)
     flags = dict(superuser=False, create_role=False, create_db=False, replication=False, bypass_rls=True, can_login=True)
     flags.update(mode.get("flags", {}))
+    # Model the database's selected JSON fields, so missing source columns cannot
+    # be hidden by a fixture that always returns richer metadata than the query.
+    query = sys.argv[sys.argv.index("--command") + 1]
+    memberships = [{k:v for k,v in row.items() if "'"+k+"'" in query}
+        for row in mode.get("memberships", [])]
     print(json.dumps(dict(server_version_num=mode.get("server",170006), current_user=mode.get("current_user","roomchang_backup"),
         database="postgres", read_only="on", ssl=mode.get("ssl",True), flags=flags,
         read_all_data=True, dangerous_memberships=mode.get("dangerous_memberships",[]),
         large_objects=mode.get("large_objects",0), unreadable_large_objects=mode.get("unreadable_large_objects",0),
-        roles=[{"name":"postgres","superuser":True}], memberships=[])))
+        roles=[{"name":"postgres","superuser":True}], memberships=memberships)))
 elif kind == "pg_dump":
     if mode.get("sleep"): time.sleep(mode["sleep"])
     sys.stdout.buffer.write(b"PGDMP-harmless-full-records-and-version-history-" + os.environ["PGHOST"].encode())
@@ -251,6 +256,20 @@ class BackupTest(unittest.TestCase):
         self.password.chmod(0o600)
         self.config["PGHOSTADDR"]="127.0.0.1"
         self.assertNotEqual(self.run_backup().returncode,0)
+
+    def test_membership_privilege_options_survive_encrypted_export(self):
+        memberships=[
+            {"role":"read_group", "member":"reader_a", "grantor":"postgres",
+             "admin_option":False, "inherit_option":True, "set_option":False},
+            {"role":"read_group", "member":"reader_b", "grantor":"postgres",
+             "admin_option":True, "inherit_option":False, "set_option":True}]
+        self.mode({"memberships":memberships})
+        result=self.run_backup()
+        self.assertEqual(result.returncode,0,result.stderr)
+        for source in ("cms","website"):
+            encrypted=(self.bundles()[0] / (source+".roles.json.age")).read_bytes()
+            metadata=json.loads(base64.b64decode(encrypted.split(b"\n",2)[2]))
+            self.assertEqual(metadata["memberships"],memberships)
 
     def test_termination_stops_children_and_records_sanitized_failure(self):
         self.mode({"sleep":10})
