@@ -21,7 +21,7 @@ Run the first job as the service account after root has reviewed the private con
 sudo -u roomchang-backup /usr/bin/python3 /opt/roomchang-backup/backup.py --config /etc/roomchang-backup/config.json
 ```
 
-The runner preflights both sources before exporting either. It checks client/server versions, role restrictions, effective read access, authenticated identity, TLS, read-only mode and absence of large objects. Exports requiring missing managed-schema privileges fail rather than producing a partial success. A failure code is intentionally terse; investigate privately without copying credentials into shell arguments or journals.
+The runner preflights both sources before exporting either. It checks client/server versions, role restrictions, effective read access, authenticated identity, TLS, read-only mode and absence of large objects. The actual client connection must report TLS 1.2 or 1.3 through `psql \conninfo`, using the same `verify-full`/trusted CA environment as every export. `pg_stat_ssl` is recorded separately as `backend_ssl`: Supavisor can terminate client TLS and report an unencrypted internal backend leg. Client TLS validation remains mandatory even when that backend flag is false. Exports requiring missing managed-schema privileges fail rather than producing a partial success. A failure code is intentionally terse; investigate privately without copying credentials into shell arguments or journals.
 
 ## Bundles and failure behavior
 

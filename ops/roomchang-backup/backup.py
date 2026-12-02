@@ -27,7 +27,7 @@ SELECT json_build_object(
  'server_version_num', current_setting('server_version_num')::int,
  'current_user', current_user, 'database', current_database(),
  'read_only', current_setting('transaction_read_only'),
- 'ssl', COALESCE((SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()), false),
+ 'backend_ssl', COALESCE((SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()), false),
  'flags', (SELECT json_build_object('superuser',rolsuper,'create_role',rolcreaterole,
    'create_db',rolcreatedb,'replication',rolreplication,'bypass_rls',rolbypassrls,
    'can_login',rolcanlogin) FROM pg_roles WHERE rolname=current_user),
@@ -134,18 +134,30 @@ def preflight(config, source, env):
     match = re.search(rb"PostgreSQL\)?\s+(\d+)", version.stdout)
     if version.returncode or not match:
         raise BackupError("client_version_failed")
+    if env.get("PGSSLMODE") != "verify-full" or env.get("PGSSLROOTCERT") != source["ca_file"] or \
+       env.get("PGSSLMINPROTOCOLVERSION") != "TLSv1.2":
+        raise BackupError("tls_configuration_failed")
+    # Supavisor's server-side pg_stat_ssl describes its backend leg. Check the
+    # actual libpq client leg under the same verified TLS environment as pg_dump.
+    connection = subprocess.run([binary["psql"], "--no-psqlrc", "--no-password",
+        "--set=ON_ERROR_STOP=1", "--command", "\\conninfo"], env=env, check=False,
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60)
+    tls = re.search(rb"(?:^|\n)SSL connection \(protocol: (TLSv1\.[23]), cipher: ([A-Za-z0-9_-]+),", connection.stdout)
+    if connection.returncode or not tls:
+        raise BackupError("client_tls_failed")
     result = subprocess.run([binary["psql"], "--no-psqlrc", "--no-password", "--tuples-only",
         "--no-align", "--set=ON_ERROR_STOP=1", "--command", PREFLIGHT_SQL],
         env=env, check=False, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=60)
     if result.returncode:
         raise BackupError("preflight_query_failed")
     meta = json.loads(result.stdout)
+    meta["client_tls"] = {"protocol":tls[1].decode("ascii"), "cipher":tls[2].decode("ascii")}
     flags = meta["flags"]
     expected_user = source["user"].split(".")[0]
     if meta["current_user"] != expected_user or meta["database"] != source["database"]:
         raise BackupError("authenticated_identity_mismatch")
-    if meta["ssl"] is not True or meta["read_only"] != "on":
-        raise BackupError("tls_or_read_only_failed")
+    if meta["read_only"] != "on":
+        raise BackupError("read_only_failed")
     if any(flags.get(k) is not False for k in ("superuser", "create_role", "create_db", "replication")) or \
        any(flags.get(k) is not True for k in ("bypass_rls", "can_login")) or \
        meta["read_all_data"] is not True or meta["dangerous_memberships"]:
@@ -273,7 +285,8 @@ def run(config):
                     "note":"Password hashes are intentionally excluded. Review before reconstructing roles."})
                 manifest["sources"].append({"name":name, "project_ref":source["expected_project_ref"],
                     "server_version_num":meta["server_version_num"], "large_objects":meta["large_objects"],
-                    "large_object_policy":"zero_only"})
+                    "large_object_policy":"zero_only", "backend_ssl":meta["backend_ssl"],
+                    "client_tls":meta["client_tls"]})
             for path in sorted(pending.iterdir()):
                 digest = hashlib.sha256()
                 with path.open("rb") as archive:

@@ -24,17 +24,24 @@ with (root / "calls.jsonl").open("a") as f:
 if "--version" in sys.argv:
     print("pg_dump (PostgreSQL) " + mode.get("client", "17.6")); sys.exit(0)
 if kind == "psql":
+    query = sys.argv[sys.argv.index("--command") + 1]
+    if query == r"\conninfo":
+        if mode.get("conninfo_fail"):
+            print(os.environ["PGPASSWORD"],file=sys.stderr); sys.exit(6)
+        print('You are connected to database "postgres" as user "roomchang_backup".')
+        if mode.get("conninfo_ssl",True):
+            print("SSL connection (protocol: " + mode.get("tls_protocol","TLSv1.3") + ", cipher: TLS_AES_256_GCM_SHA384, compression: off)")
+        sys.exit(0)
     if mode.get("preflight_fail"):
         print("postgresql://admin:fixture-secret@host " + os.environ["PGPASSWORD"], file=sys.stderr); sys.exit(3)
     flags = dict(superuser=False, create_role=False, create_db=False, replication=False, bypass_rls=True, can_login=True)
     flags.update(mode.get("flags", {}))
     # Model the database's selected JSON fields, so missing source columns cannot
     # be hidden by a fixture that always returns richer metadata than the query.
-    query = sys.argv[sys.argv.index("--command") + 1]
     memberships = [{k:v for k,v in row.items() if "'"+k+"'" in query}
         for row in mode.get("memberships", [])]
     print(json.dumps(dict(server_version_num=mode.get("server",170006), current_user=mode.get("current_user","roomchang_backup"),
-        database="postgres", read_only="on", ssl=mode.get("ssl",True), flags=flags,
+        database="postgres", read_only="on", backend_ssl=mode.get("backend_ssl",True), flags=flags,
         read_all_data=True, dangerous_memberships=mode.get("dangerous_memberships",[]),
         large_objects=mode.get("large_objects",0),
         roles=[{"name":"postgres","superuser":True}], memberships=memberships)))
@@ -174,7 +181,7 @@ class BackupTest(unittest.TestCase):
 
     def test_preflight_rejects_unsafe_or_incomplete_sources_before_dump(self):
         for mode in ({"flags":{"superuser":True}}, {"flags":{"create_role":True}},
-                     {"flags":{"bypass_rls":False}}, {"ssl":False}, {"server":180000},
+                     {"flags":{"bypass_rls":False}}, {"conninfo_ssl":False}, {"server":180000},
                      {"current_user":"postgres"}, {"large_objects":1},
                      {"dangerous_memberships":["pg_write_all_data"]}):
             with self.subTest(mode=mode):
@@ -193,6 +200,36 @@ class BackupTest(unittest.TestCase):
         status=json.loads((self.destination / "latest-status.json").read_text())
         self.assertEqual(status["code"],"unsupported_large_objects")
         self.assertFalse(self.bundles())
+
+    def test_verified_client_tls_supports_unencrypted_pooler_backend_leg(self):
+        self.mode({"backend_ssl":False})
+        for source in self.config["sources"]:
+            source["host"]="aws-0-ap-southeast-1.pooler.supabase.com"
+            source["user"]="roomchang_backup."+source["expected_project_ref"]
+        result=self.run_backup()
+        self.assertEqual(result.returncode,0,result.stderr)
+        manifest=json.loads((self.bundles()[0] / "manifest.json").read_text())
+        for source in manifest["sources"]:
+            self.assertIs(source["backend_ssl"],False)
+            self.assertEqual(source["client_tls"],{"protocol":"TLSv1.3","cipher":"TLS_AES_256_GCM_SHA384"})
+        calls=[json.loads(x) for x in (self.bin / "calls.jsonl").read_text().splitlines()]
+        self.assertEqual(len([x for x in calls if x["kind"]=="psql" and r"\conninfo" in x["args"]]),2)
+        for call in (x for x in calls if x["kind"]=="psql"):
+            self.assertEqual(call["env"]["PGSSLMODE"],"verify-full")
+            self.assertEqual(call["env"]["PGSSLROOTCERT"],str(self.ca))
+
+    def test_client_tls_proof_failure_rejects_dump_even_when_backend_ssl_is_true(self):
+        for mode in ({"conninfo_ssl":False},{"conninfo_fail":True},{"tls_protocol":"TLSv1.1"}):
+            with self.subTest(mode=mode):
+                self.mode(mode)
+                (self.bin / "calls.jsonl").unlink(missing_ok=True)
+                result=self.run_backup()
+                self.assertNotEqual(result.returncode,0)
+                status=json.loads((self.destination / "latest-status.json").read_text())
+                self.assertEqual(status["code"],"client_tls_failed")
+                self.assertNotIn("fixture-secret",result.stdout+result.stderr)
+                calls=[json.loads(x) for x in (self.bin / "calls.jsonl").read_text().splitlines()]
+                self.assertFalse([x for x in calls if x["kind"]=="pg_dump" and "--version" not in x["args"]])
 
     def test_concurrent_run_cannot_change_active_run_or_status(self):
         self.mode({"sleep":0.7})
