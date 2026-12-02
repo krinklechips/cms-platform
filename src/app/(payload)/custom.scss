@@ -231,6 +231,8 @@ body:has(.cms-tenant-nav) {
     &[open] > summary svg { transform: none; }
     > div { padding: 2px 0 8px 10px; }
   }
+  // Branding is outside the template now; preserve the tenant link gutter independently.
+  .nav__link { padding-inline-start: 10px; }
   .nav__link.cms-nav-link--active {
     color: var(--theme-text);
     background: var(--theme-elevation-100);
