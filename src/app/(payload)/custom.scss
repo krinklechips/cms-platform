@@ -423,3 +423,14 @@ body:has(.cms-tenant-nav) {
   .cms-meanpack-sections p, .cms-meanpack-activity p, .cms-meanpack-enquiries { font-size: 13px; }
   .cms-meanpack-activity ul { padding-inline-start: 20px; }
 }
+/* Staged publication is adjacent to the native editor controls, without changing preview layout. */
+.cms-production-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  padding: 8px 0;
+  small { flex-basis: 100%; color: var(--theme-elevation-600); }
+  details p { max-width: 300px; }
+}

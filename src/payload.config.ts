@@ -47,6 +47,8 @@ import { BookingSlots } from './collections/BookingSlots'
 import { Modules } from './collections/Modules'
 import { Invoices } from './collections/Invoices'
 import { EditorialAudit } from './collections/EditorialAudit'
+import { ProductionReleases, ProductionReleaseEvents } from './collections/ProductionReleases'
+import { productionPublishingEndpoints } from './lib/production-publishing'
 import { getTenantByHost, normalizeHost } from './lib/get-tenant-by-host'
 import { withModuleGating } from './lib/module-gating'
 import { withHostScope } from './lib/host-scope'
@@ -182,9 +184,12 @@ export default buildConfig({
     withHumanLabels(Modules),
     withHumanLabels(Invoices),
     EditorialAudit,
+    ProductionReleases,
+    ProductionReleaseEvents,
     MediaDirectories,
   ].map(withMediaValidation).map(withEditorialConcurrency).map(withEditorialAudit),
   endpoints: [
+    ...productionPublishingEndpoints,
     // Public feature flags for the tenants' websites (e.g. the AI chatbot
     // only renders when its module is active). Hardened per Codex review:
     // exact host match, active modules only, returns ONLY module keys —

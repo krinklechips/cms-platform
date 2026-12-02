@@ -1,3 +1,4 @@
+import * as migration_20261202_140000_production_releases from './20261202_140000_production_releases';
 import * as migration_20260708_061931_initial from './20260708_061931_initial';
 import * as migration_20261120_110000_website_text from './20261120_110000_website_text';
 import * as migration_20261201_120000_meanpack_interface_copy from './20261201_120000_meanpack_interface_copy';
@@ -179,5 +180,10 @@ export const migrations = [
     up: migration_20261201_120000_meanpack_interface_copy.up,
     down: migration_20261201_120000_meanpack_interface_copy.down,
     name: '20261201_120000_meanpack_interface_copy',
+  },
+  {
+    up: migration_20261202_140000_production_releases.up,
+    down: migration_20261202_140000_production_releases.down,
+    name: '20261202_140000_production_releases',
   },
 ];

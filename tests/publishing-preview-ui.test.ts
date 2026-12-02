@@ -54,6 +54,7 @@ new Function('require', 'module', 'exports', compiled)((name: string) => {
   if (name === '@payloadcms/ui') return ui
   if (name === '@/lib/publishing-state') return { publishingState }
   if (name === './TranslationStatus') return { TranslationStatus: () => translationFeedback ? React.createElement('span', { className: 'cms-translation-state', role: 'status' }, translationFeedback) : null }
+  if (name === './ProductionPublishButton') return { ProductionPublishButton: () => null }
   return require(name)
 }, output, output.exports)
 const { PublishingStatus } = output.exports

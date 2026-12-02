@@ -105,6 +105,8 @@ export interface Config {
     modules: Module;
     invoices: Invoice;
     'editorial-audit': EditorialAudit;
+    'production-releases': ProductionRelease;
+    'production-release-events': ProductionReleaseEvent;
     'media-directories': MediaDirectory;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
@@ -151,6 +153,8 @@ export interface Config {
     modules: ModulesSelect<false> | ModulesSelect<true>;
     invoices: InvoicesSelect<false> | InvoicesSelect<true>;
     'editorial-audit': EditorialAuditSelect<false> | EditorialAuditSelect<true>;
+    'production-releases': ProductionReleasesSelect<false> | ProductionReleasesSelect<true>;
+    'production-release-events': ProductionReleaseEventsSelect<false> | ProductionReleaseEventsSelect<true>;
     'media-directories': MediaDirectoriesSelect<false> | MediaDirectoriesSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
@@ -4044,6 +4048,59 @@ export interface EditorialAudit {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "production-releases".
+ */
+export interface ProductionRelease {
+  id: number;
+  tenant: number | Tenant;
+  docCollection: string;
+  documentID: string;
+  snapshots:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  locales:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  revisions:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  releasedAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "production-release-events".
+ */
+export interface ProductionReleaseEvent {
+  id: number;
+  tenant: number | Tenant;
+  docCollection: string;
+  documentID: string;
+  locale: string;
+  action: string;
+  previewRevision?: string | null;
+  actorID: string;
+  timestamp: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "media-directories".
  */
 export interface MediaDirectory {
@@ -6948,6 +7005,33 @@ export interface EditorialAuditSelect<T extends boolean = true> {
   truncated?: T;
   versionID?: T;
   restoredFromVersionID?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "production-releases_select".
+ */
+export interface ProductionReleasesSelect<T extends boolean = true> {
+  tenant?: T;
+  docCollection?: T;
+  documentID?: T;
+  snapshots?: T;
+  locales?: T;
+  revisions?: T;
+  releasedAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "production-release-events_select".
+ */
+export interface ProductionReleaseEventsSelect<T extends boolean = true> {
+  tenant?: T;
+  docCollection?: T;
+  documentID?: T;
+  locale?: T;
+  action?: T;
+  previewRevision?: T;
+  actorID?: T;
+  timestamp?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

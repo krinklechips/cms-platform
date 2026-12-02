@@ -21,6 +21,7 @@ import type { RecentDoc, UnpublishedDoc } from '@/lib/site-activity'
 
 type Props = {
   tenantName?: string | null
+  stagedProduction?: boolean
   siteUrl?: string
   previewUrl: string
   recent: RecentDoc[]
@@ -93,6 +94,7 @@ const docHref = (d: { collection: string; id: string | number; href?: string }):
 
 export const SiteActivityDashboard: React.FC<Props> = ({
   tenantName,
+  stagedProduction = false,
   siteUrl,
   previewUrl,
   recent,
@@ -105,8 +107,8 @@ export const SiteActivityDashboard: React.FC<Props> = ({
     <h2 style={S.h2}>{tenantName ?? 'Your website'}</h2>
     <div className="publishing-destination">
       <div>
-        <strong>Publishing: Preview only</strong>
-        <p>Public website: not connected to CMS publishing</p>
+        <strong>{stagedProduction ? 'Publishing: Preview → Production' : 'Publishing: Preview only'}</strong>
+        <p>{stagedProduction ? 'Save a draft, publish it to preview, then use Publish to production in the editor when ready for the public website.' : 'Public website: not connected to CMS publishing'}</p>
       </div>
       <a style={S.subLink} href={previewUrl} target="_blank" rel="noreferrer">View preview website</a>
       {siteUrl && (

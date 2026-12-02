@@ -1,0 +1,216 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { mkdtemp, rm } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+import { sqliteAdapter } from '@payloadcms/db-sqlite'
+import { getPayload, handleEndpoints, createLocalReq } from 'payload'
+import { loadPayloadConfig } from './helpers/load-payload-config'
+
+test('native Roomchang production releases freeze reviewed preview content and isolate editorial state', { timeout: 180000 }, async t => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'roomchang-production-'))
+  Object.assign(process.env, { DATABASE_URI: `file:${path.join(directory, 'fixture.sqlite')}`, PAYLOAD_SECRET: 'production-release-fixture-only',
+    PAYLOAD_FORCE_DRIZZLE_PUSH: 'true', R2_ACCESS_KEY_ID: 'isolated-fixture', R2_SECRET_ACCESS_KEY: 'isolated-fixture', R2_ACCOUNT_ID: 'isolated-fixture', R2_BUCKET_NAME: 'isolated-fixture',
+    R2_PUBLIC_BASE_URL: 'https://pub-2b835c19d8644293b271deaeb97352b1.r2.dev' })
+  const original = await loadPayloadConfig()
+  const key = randomUUID()
+  const cms = await getPayload({ key, config: { ...original, telemetry: false,
+    db: sqliteAdapter({ client: { url: process.env.DATABASE_URI! }, transactionOptions: {} }) as typeof original.db,
+    typescript: { ...original.typescript, autoGenerate: false }, admin: { ...original.admin, importMap: { ...original.admin.importMap, autoGenerate: false } },
+  } })
+  const host = 'https://roomchang.serviettelab.com'
+  const invoke = (route: string, init: RequestInit = {}, base = host) => handleEndpoints({ config: cms.config, payloadInstanceCacheKey: key,
+    request: new Request(`${base}/api/${route}`, { ...init, headers: { Host: new URL(base).host, ...Object.fromEntries(new Headers(init.headers)) } }) })
+  try {
+    assert.ok(cms.config.endpoints.some(endpoint => endpoint.path === '/production-content/:collection'), 'Production content endpoint must be registered')
+    const fixtureModule = await cms.create({ collection: 'modules', data: { name: 'Fixture', key: 'production-fixture', defaultMonthlyPrice: 0,
+      contentCollections: ['services', 'pages', 'homepage'] } as never })
+    const tenants = []
+    for (const slug of ['roomchang', 'foreign']) tenants.push(await cms.create({ collection: 'tenants', data: { name: slug, slug,
+      domains: [{ domain: `${slug}.serviettelab.com` }], subscriptions: [{ module: fixtureModule.id, active: true }] } }))
+    const [tenant, foreign] = tenants
+    const password = 'isolated-production-fixture-password'
+    const users = []
+    for (const own of tenants) users.push({ ...await cms.create({ collection: 'users', data: { email: `${own.slug}@example.invalid`, password,
+      roles: ['editor'], tenants: [{ tenant: own.id }] } as never }), collection: 'users' as const })
+    const [editor, outsider] = users
+    const login = await cms.login({ collection: 'users', data: { email: editor.email, password } })
+    const foreignLogin = await cms.login({ collection: 'users', data: { email: outsider.email, password } })
+    const headers = { Authorization: `JWT ${login.token}`, Origin: host, 'Content-Type': 'application/json' }
+    const cookieHeaders = { Cookie: `payload-token=${login.token}`, Origin: host, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json' }
+    const doc = await cms.create({ collection: 'services', user: editor, overrideAccess: false, locale: 'en', draft: true,
+      data: { tenant: tenant.id, slug: 'implant-fixture', name: 'Private draft', imageUrl: 'https://roomchang.com/old.webp', _status: 'draft' } as never })
+    const read = (locale = 'en', draft = true) => cms.findByID({ collection: 'services', id: doc.id, locale: locale as 'en', draft, depth: 0, fallbackLocale: false,
+      user: editor, overrideAccess: false })
+    const update = async (locale: string, data: Record<string, unknown>, draft = false) => cms.update({ collection: 'services', id: doc.id, locale: locale as 'en',
+      user: editor, overrideAccess: false, draft, ...(draft ? {} : { publishSpecificLocale: locale as 'en' }),
+      data: { ...data, _status: draft ? 'draft' : 'published', _editorialRevision: (await read(locale))._editorialRevision } as never })
+    const status = async (locale = 'en') => {
+      const response = await invoke(`production-publishing/services/${doc.id}?locale=${locale}`, { headers })
+      assert.equal(response.status, 200, await response.clone().text())
+      return response.json()
+    }
+    const release = async (locale = 'en', extra = {}) => invoke(`production-publishing/services/${doc.id}?locale=${locale}`, { method: 'POST', headers,
+      body: JSON.stringify({ action: 'publish', expectedRevision: (await status(locale)).previewRevision, ...extra }) })
+    const publicDocs = async (query = '') => {
+      const response = await invoke(`production-content/services?locale=en&fallback-locale=none${query}`)
+      assert.equal(response.status, 200, await response.clone().text())
+      return response.json()
+    }
+    await t.test('draft and preview publication do not create a production release', async () => {
+      assert.deepEqual((await publicDocs()).docs, [])
+      assert.equal((await status()).canPublish, false)
+      assert.equal((await release()).status, 409)
+      for (const locale of ['en', 'kh', 'cn']) await update(locale, { name: `${locale} preview original`, content: [{ type: 'text', text: `${locale} original body` }] })
+      assert.deepEqual((await publicDocs('&draft=true')).docs, [])
+    })
+    await t.test('production promotion writes only releases and freezes each reviewed locale', async () => {
+      const editorial = async () => ({ parent: await cms.db.findOne({ collection: 'services', locale: 'all', where: { id: { equals: doc.id } } }),
+        versions: await cms.db.findVersions({ collection: 'services', locale: 'all', pagination: false, sort: 'id', where: { parent: { equals: doc.id } } }) })
+      const before = await editorial()
+      for (const locale of ['en', 'kh', 'cn']) assert.equal((await release(locale)).status, 200)
+      assert.deepEqual(await editorial(), before, 'Release must preserve every editorial row, draft and version')
+      const response = await publicDocs()
+      assert.equal(response.docs[0].id, doc.id)
+      assert.equal(response.docs[0].name, 'en preview original')
+      assert.equal(JSON.stringify(response).includes('actor'), false)
+      assert.equal((await status()).productionPublished, true)
+    })
+    await t.test('new drafts and preview publications cannot mutate frozen production', async () => {
+      const before = await publicDocs()
+      await update('kh', { name: 'Khmer private draft' }, true)
+      await update('en', { name: 'New English preview', imageUrl: 'https://roomchang.com/new.webp', content: [{ type: 'text', text: 'New English body' }] })
+      assert.deepEqual(await publicDocs(), before)
+      assert.equal((await read('kh')).name, 'Khmer private draft')
+      assert.equal((await release('en')).status, 200)
+      for (const locale of ['en', 'kh', 'cn']) {
+        const result = await invoke(`production-content/services?locale=${locale}&fallback-locale=none`)
+        const released = (await result.json()).docs[0]
+        assert.equal(released.imageUrl, 'https://roomchang.com/new.webp', 'Shared images propagate across released languages')
+        assert.equal(released.name, locale === 'en' ? 'New English preview' : `${locale} preview original`)
+        assert.equal(released.content[0].text, locale === 'en' ? 'New English body' : `${locale} original body`, 'Localized containers retain their language scope')
+      }
+      assert.equal((await read('kh')).name, 'Khmer private draft')
+    })
+    await t.test('stale reviews and client supplied snapshots are rejected', async () => {
+      const reviewed = await status()
+      await update('en', { name: 'Another published preview' })
+      const stale = await invoke(`production-publishing/services/${doc.id}?locale=en`, { method: 'POST', headers,
+        body: JSON.stringify({ action: 'publish', expectedRevision: reviewed.previewRevision }) })
+      assert.equal(stale.status, 409)
+      for (const injected of [{ snapshot: {} }, { tenant: foreign.id }, { data: { name: 'Injected' } }]) assert.equal((await release('en', injected)).status, 400)
+      assert.equal((await publicDocs()).docs[0].name, 'New English preview')
+    })
+    await t.test('depth-one media captions are frozen until an explicit reviewed promotion', async () => {
+      const now = new Date().toISOString()
+      const media = await cms.db.create({ collection: 'media', data: { tenant: tenant.id, prefix: 'roomchang/homepage', filename: 'frozen-release.webp', mimeType: 'image/webp', filesize: 100,
+        url: 'https://roomchang.com/frozen-release.webp', alt: { en: 'Original alt', kh: 'Khmer alt', cn: 'Chinese alt' }, createdAt: now, updatedAt: now } })
+      const home = await cms.create({ collection: 'homepage', locale: 'en', user: editor, overrideAccess: false,
+        data: { tenant: tenant.id, heroPill: 'Published homepage', slides: [{ image: media.id, title: 'English frozen caption' }], _status: 'published' } as never })
+      const route = `production-publishing/homepage/${home.id}?locale=en`
+      const state = async () => (await (await invoke(route, { headers })).json())
+      let reviewed = await state()
+      assert.equal((await invoke(route, { method: 'POST', headers, body: JSON.stringify({ action: 'publish', expectedRevision: reviewed.previewRevision }) })).status, 200)
+      const publicHome = async () => (await (await invoke('production-content/homepage?locale=en&fallback-locale=none')).json()).docs[0]
+      const before = await publicHome()
+      assert.equal(before.slides[0].image.id, media.id)
+      assert.equal(before.slides[0].image.alt, 'Original alt')
+      const opened = await cms.findByID({ collection: 'media', id: media.id, locale: 'en', user: editor, overrideAccess: false })
+      await cms.update({ collection: 'media', id: media.id, locale: 'en', user: editor, overrideAccess: false,
+        data: { alt: 'Updated preview alt', _editorialRevision: opened._editorialRevision } as never })
+      assert.deepEqual(await publicHome(), before)
+      assert.equal((await invoke(route, { method: 'POST', headers, body: JSON.stringify({ action: 'publish', expectedRevision: reviewed.previewRevision }) })).status, 409)
+      reviewed = await state()
+      assert.equal((await invoke(route, { method: 'POST', headers, body: JSON.stringify({ action: 'publish', expectedRevision: reviewed.previewRevision }) })).status, 200)
+      assert.equal((await publicHome()).slides[0].image.alt, 'Updated preview alt')
+      const khRoute = `production-publishing/homepage/${home.id}?locale=kh`
+      const khReview = await (await invoke(khRoute, { headers })).json()
+      assert.equal((await invoke(khRoute, { method: 'POST', headers, body: JSON.stringify({ action: 'publish', expectedRevision: khReview.previewRevision }) })).status, 200)
+      const noFallback = (await (await invoke('production-content/homepage?locale=kh&fallback-locale=none')).json()).docs[0]
+      assert.ok(noFallback.slides[0].title == null)
+      const withFallback = (await (await invoke('production-content/homepage?locale=kh&fallback-locale=en')).json()).docs[0]
+      assert.equal(withFallback.slides[0].title, 'English frozen caption', 'Fallback applies inside shared arrays using released English data only')
+    })
+    await t.test('anonymous, cross tenant, native denied permissions and unsafe origins fail closed', async () => {
+      const route = `production-publishing/services/${doc.id}?locale=en`
+      assert.equal((await invoke(route, { method: 'POST', body: '{}' })).status, 403)
+      assert.equal((await invoke(route, { headers: { Authorization: `JWT ${foreignLogin.token}` } })).status, 403)
+      assert.equal((await invoke(route, { headers }, 'https://foreign.serviettelab.com')).status, 403)
+      const request = { action: 'publish', expectedRevision: (await status()).previewRevision }
+      for (const origin of ['https://attacker.invalid', 'https://serviettelab.com', 'null']) assert.equal((await invoke(route, { method: 'POST',
+        headers: { ...cookieHeaders, Origin: origin }, body: JSON.stringify(request) })).status, 403)
+      assert.equal((await invoke(route, { method: 'POST', headers: { Cookie: cookieHeaders.Cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(request) })).status, 403)
+      const allowed = cms.collections.services.config.access.update
+      try {
+        cms.collections.services.config.access.update = () => false
+        assert.equal((await invoke(route, { headers })).status, 403)
+        cms.collections.services.config.access.update = ({ data }) => data?._status !== 'published'
+        assert.equal((await invoke(route, { headers })).status, 403, 'Production requires native published-state update permission, not draft-only update permission')
+      } finally { cms.collections.services.config.access.update = allowed }
+      for (const privateRoute of ['production-releases', 'production-release-events']) assert.equal((await invoke(privateRoute, { headers })).status, 403)
+    })
+    await t.test('production reads implement equality filters, locale all and bounded pagination without trusting query tenant', async () => {
+      assert.equal((await publicDocs('&where[slug][equals]=missing')).totalDocs, 0)
+      assert.equal((await publicDocs('&where[slug][equals]=implant-fixture&limit=1&page=1&sort=-order')).totalDocs, 1)
+      assert.equal((await publicDocs('&where[tenant][equals]=' + foreign.id)).totalDocs, 0)
+      const second = await publicDocs('&limit=1&page=2')
+      assert.deepEqual(second.docs, []); assert.equal(second.totalDocs, 1); assert.equal(second.hasNextPage, false); assert.equal(second.nextPage, null)
+      const all = await (await invoke('production-content/services?locale=all&fallback-locale=none')).json()
+      assert.deepEqual(all.docs[0].name, { en: 'New English preview', kh: 'kh preview original', cn: 'cn preview original' })
+      for (const route of ['production-content/users', 'production-content/meanpack-websites', 'production-content/services?locale=fr']) assert.equal((await invoke(route)).status, 400)
+      assert.equal((await invoke('production-content/services', {}, 'https://serviettelab.com')).status, 403)
+    })
+    await t.test('explicit bootstrap seeds only missing releases, preserves all editorial data and remains frozen', async () => {
+      const helper = new URL('../src/lib/production-bootstrap.ts', import.meta.url)
+      const { existsSync } = await import('node:fs')
+      assert.ok(existsSync(helper), 'An explicit bootstrap helper is required')
+      const { bootstrapProductionReleases } = await import(helper.href)
+      const page = await cms.create({ collection: 'pages', locale: 'en', user: editor, overrideAccess: false,
+        data: { tenant: tenant.id, title: 'Bootstrap published page', _status: 'published' } as never })
+      await cms.update({ collection: 'pages', id: page.id, locale: 'en', draft: true, user: editor, overrideAccess: false,
+        data: { title: 'Bootstrap private draft', _status: 'draft', _editorialRevision: page._editorialRevision } as never })
+      const before = await cms.db.findVersions({ collection: 'pages', locale: 'all', pagination: false, sort: 'id', where: { parent: { equals: page.id } } })
+      const dry = await bootstrapProductionReleases(cms, { host: new URL(host).host, apply: false })
+      assert.ok(dry.candidates > 0)
+      assert.equal((await (await invoke('production-content/pages')).json()).totalDocs, 0)
+      const seeded = await bootstrapProductionReleases(cms, { host: new URL(host).host, apply: true })
+      assert.ok(seeded.created > 0)
+      assert.deepEqual(await cms.db.findVersions({ collection: 'pages', locale: 'all', pagination: false, sort: 'id', where: { parent: { equals: page.id } } }), before)
+      const published = await (await invoke('production-content/pages?locale=en&fallback-locale=none')).json()
+      assert.equal(published.docs[0].title, 'Bootstrap published page')
+      const latest = await cms.findByID({ collection: 'pages', id: page.id, locale: 'en', draft: true, user: editor })
+      await cms.update({ collection: 'pages', id: page.id, locale: 'en', user: editor, data: { title: 'Later preview', _status: 'published', _editorialRevision: latest._editorialRevision } as never })
+      assert.equal((await (await invoke('production-content/pages?locale=en')).json()).docs[0].title, 'Bootstrap published page')
+      assert.equal((await bootstrapProductionReleases(cms, { host: new URL(host).host, apply: true })).created, 0, 'Bootstrap never overwrites existing releases')
+    })
+    await t.test('remote initial bootstrap requires Roomchang publisher authorization and never overwrites existing releases', async () => {
+      assert.equal((await invoke('production-bootstrap', { method: 'POST', body: JSON.stringify({ action: 'bootstrap' }) })).status, 403)
+      assert.equal((await invoke('production-bootstrap', { method: 'POST', headers: { ...headers, Authorization: `JWT ${foreignLogin.token}` }, body: JSON.stringify({ action: 'bootstrap' }) })).status, 403)
+      assert.equal((await invoke('production-bootstrap', { method: 'POST', headers, body: JSON.stringify({ action: 'bootstrap', snapshots: {} }) })).status, 400)
+      const page = await cms.create({ collection: 'pages', locale: 'en', user: editor, overrideAccess: false,
+        data: { tenant: tenant.id, title: 'Remote bootstrap published page', _status: 'published' } as never })
+      const before = await cms.db.findVersions({ collection: 'pages', locale: 'all', pagination: false, sort: 'id', where: { parent: { equals: page.id } } })
+      const seeded = await invoke('production-bootstrap', { method: 'POST', headers, body: JSON.stringify({ action: 'bootstrap' }) })
+      assert.equal(seeded.status, 200, await seeded.clone().text())
+      assert.equal((await seeded.json()).created, 1)
+      assert.deepEqual(await cms.db.findVersions({ collection: 'pages', locale: 'all', pagination: false, sort: 'id', where: { parent: { equals: page.id } } }), before)
+      const again = await invoke('production-bootstrap', { method: 'POST', headers, body: JSON.stringify({ action: 'bootstrap' }) })
+      assert.equal((await again.json()).created, 0)
+    })
+    await t.test('preview unpublish and delete never remove production; production unpublish is deliberate', async () => {
+      await update('en', {}, true)
+      assert.equal((await publicDocs()).totalDocs, 1)
+      const reviewed = await status()
+      const response = await invoke(`production-publishing/services/${doc.id}?locale=en`, { method: 'POST', headers,
+        body: JSON.stringify({ action: 'unpublish', expectedRevision: reviewed.previewRevision }) })
+      assert.equal(response.status, 200)
+      assert.equal((await publicDocs()).totalDocs, 0)
+      assert.equal((await (await invoke('production-content/services?locale=kh')).json()).totalDocs, 1)
+      const deletionReq = await createLocalReq({ user: editor, locale: 'en' }, cms)
+      deletionReq.headers.set('if-match', String((await read('en'))._editorialRevision))
+      await cms.delete({ collection: 'services', id: doc.id, user: editor, overrideAccess: false, req: deletionReq })
+      assert.equal((await (await invoke('production-content/services?locale=kh')).json()).totalDocs, 1)
+    })
+  } finally { await cms.destroy(); await rm(directory, { recursive: true, force: true }) }
+})

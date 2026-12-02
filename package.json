@@ -17,6 +17,7 @@
     "payload": "cross-env NODE_OPTIONS=--no-deprecation payload",
     "start": "node scripts/verify-runtime.mjs && NODE_OPTIONS=--no-deprecation payload migrate --forceAcceptWarning && node scripts/verify-migrations.mjs && NODE_OPTIONS=--no-deprecation next start -p ${PORT:-3100}",
     "sync:roomchang": "cross-env NODE_OPTIONS=--no-deprecation tsx scripts/sync-roomchang.ts",
+    "bootstrap:roomchang-production": "cross-env NODE_OPTIONS=--no-deprecation payload run scripts/bootstrap-roomchang-production.ts --",
     "migrate": "cross-env NODE_OPTIONS=--no-deprecation payload migrate",
     "migrate:create": "cross-env NODE_OPTIONS=--no-deprecation payload migrate:create"
   },

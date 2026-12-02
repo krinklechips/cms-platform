@@ -84,6 +84,7 @@ export const PlatformDashboardView: React.FC<ViewProps> = async (props) => {
 
   const board = hostTenant ? (
     <SiteActivityDashboard
+      stagedProduction={hostTenant.slug === 'roomchang'}
       tenantName={hostTenant.name}
       siteUrl={siteUrlFor(hostTenant)}
       previewUrl={process.env.DUMMY_SITE_URL || 'http://localhost:3200'}
