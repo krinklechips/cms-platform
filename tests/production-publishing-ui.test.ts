@@ -55,7 +55,7 @@ test('native production confirmation captures sandbox revision and rejects chang
     if (name === '../../providers/Translation/index.js') return { useTranslation: () => ({ t: (key: string) => key === 'general:cancel' ? 'Cancel' : 'Confirm' }) }
     return nativeRequire(name)
   }, nativeConfirmation, nativeConfirmation.exports)
-  const ui = { Button, ConfirmationModal: nativeConfirmation.exports.ConfirmationModal,
+  const ui = { Button, ConfirmationModal: nativeConfirmation.exports.ConfirmationModal, useModal: modal.useModal,
     PopupList: { ButtonGroup: ({ children }: { children: React.ReactNode }) => React.createElement('div', { role: 'menu' }, children),
       Button: ({ children, onClick, disabled }: TestButtonProps) => React.createElement('button', { onClick, disabled }, children) },
     useDocumentInfo: () => ({ id, collectionSlug: 'services', hasPublishPermission: permission, hasPublishedDoc: true, unpublishedVersionCount: 0,
