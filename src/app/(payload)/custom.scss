@@ -433,19 +433,30 @@ body:has(.cms-tenant-nav) {
   margin-inline-end: 0;
 }
 .doc-controls:has(.cms-compact-preview) {
-  .doc-controls__wrapper { align-items: center; }
+  .doc-controls__wrapper { align-items: flex-start; }
   .doc-controls__controls-wrapper,
-  .doc-controls__controls { align-items: center; }
+  .doc-controls__controls { align-items: flex-start; }
   .doc-controls__controls { column-gap: 8px; row-gap: 8px; }
   .cms-preview-toggle { white-space: nowrap; }
+  .cms-preview-action > .btn--withPopup,
+  .cms-production-actions > .btn--withPopup { margin-block: 0; }
+  .cms-preview-action :is(.btn, .popup-button),
+  .cms-production-actions :is(.btn--size-medium, .popup-button--size-medium) {
+    min-block-size: var(--cms-doc-action-size);
+  }
 }
+@media (max-width: 1024px) {
+  .doc-controls:has(.cms-compact-preview) .doc-controls__controls-wrapper { inline-size: 100%; }
+}
+.cms-sandbox-actions,
 .cms-production-actions {
-  display: inline-flex;
-  flex: 0 1 auto;
-  flex-wrap: wrap;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  flex: 0 0 auto;
+  inline-size: 196px;
+  max-inline-size: 100%;
+  row-gap: 4px;
   font-size: 12px;
   .btn { white-space: nowrap; }
   [role='alert'] { min-width: 0; overflow-wrap: anywhere; }
@@ -454,8 +465,10 @@ body:has(.cms-tenant-nav) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-block-size: 18px;
   color: var(--theme-elevation-650);
   font-size: 12px;
+  line-height: 1.4;
 }
 .cms-production-confirmation--publishing #confirm-action .btn__label {
   display: inline-flex;
