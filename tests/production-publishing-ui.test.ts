@@ -13,6 +13,7 @@ test('native production confirmation captures sandbox revision and rejects chang
   const window = new Window({ url: 'https://roomchang.serviettelab.com/admin/collections/services/7' })
   let modified = false; let permission = true; let processing = false; let uploading = false; let id = 7; let locale = 'kh'; let lastUpdateTime = 1
   let revision = 'reviewed-sandbox-revision'; let productionRevision: string | null = null; let responseStatus = 200
+  let humanLabel: string | undefined = 'Implant service'
   const calls: { url: string; init?: RequestInit }[] = []
   const globals = { window, document: window.document, HTMLElement: window.HTMLElement, Element: window.Element, Node: window.Node,
     Document: window.Document, MutationObserver: window.MutationObserver, getComputedStyle: window.getComputedStyle.bind(window), IS_REACT_ACT_ENVIRONMENT: true,
@@ -58,7 +59,7 @@ test('native production confirmation captures sandbox revision and rejects chang
     PopupList: { ButtonGroup: ({ children }: { children: React.ReactNode }) => React.createElement('div', { role: 'menu' }, children),
       Button: ({ children, onClick, disabled }: TestButtonProps) => React.createElement('button', { onClick, disabled }, children) },
     useDocumentInfo: () => ({ id, collectionSlug: 'services', hasPublishPermission: permission, hasPublishedDoc: true, unpublishedVersionCount: 0,
-      lastUpdateTime, uploadStatus: uploading ? 'uploading' : 'idle', data: { name: 'Implant service' }, docConfig: { admin: { useAsTitle: 'name' } } }),
+      lastUpdateTime, uploadStatus: uploading ? 'uploading' : 'idle', data: { name: humanLabel }, docConfig: { admin: { useAsTitle: 'name' } } }),
     useConfig: () => ({ config: { routes: { api: '/api' } } }), useLocale: () => ({ code: locale }), useFormModified: () => modified, useFormProcessing: () => processing }
   const output = { exports: {} as { ProductionPublishButton: React.ComponentType } }
   const code = ts.transpileModule(readFileSync(source, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText
@@ -78,6 +79,7 @@ test('native production confirmation captures sandbox revision and rejects chang
     assert.equal(posts().length, 0, 'Opening confirmation must never publish')
     assert.ok(dialog()); assert.equal(dialog()!.getAttribute('aria-modal'), 'true')
     for (const text of [/Publish to production\?/, /Implant service/, /Khmer/, /saved sandbox/i, /shared images.*all languages/i]) assert.match(dialog()!.textContent!, text)
+    assert.doesNotMatch(dialog()!.textContent!, /#7/, 'The confirmation uses the human document title without technical IDs')
     assert.equal(window.document.activeElement?.id, 'confirm-cancel', 'Native focus trap starts at the safe cancel action')
     await act(async () => { button('Cancel').click(); await new Promise(resolve => setTimeout(resolve, 0)) })
     // Focus-trap schedules returnFocus after React commits the modal's unmount.
@@ -109,8 +111,10 @@ test('native production confirmation captures sandbox revision and rejects chang
     assert.equal(Boolean(dialog()), false, 'A language change closes and resets the previous confirmation'); assert.equal(posts().length, 1)
     await clickMain(); id = 8; await render()
     assert.equal(Boolean(dialog()), false, 'A document change closes and resets the previous confirmation'); assert.equal(posts().length, 1)
+    humanLabel = undefined; await render()
     await clickMain()
-    assert.match(dialog()!.textContent!, /Chinese/); assert.match(dialog()!.textContent!, /#8/)
+    assert.match(dialog()!.textContent!, /Chinese/); assert.match(dialog()!.textContent!, /this document/)
+    assert.doesNotMatch(dialog()!.textContent!, /#8|services #/, 'A missing human title must not expose an internal ID or collection slug')
     await act(async () => {
       const confirm = [...window.document.querySelectorAll('button')].find(item => item.id === 'confirm-action')!
       confirm.click(); confirm.click()

@@ -103,7 +103,7 @@ const ScopedProductionPublishButton = () => {
     const admin = info.docConfig?.admin
     const titleField = admin && 'useAsTitle' in admin ? admin.useAsTitle : undefined
     const value = titleField ? info.data?.[titleField] : undefined
-    const label = typeof value === 'string' && value.trim() ? `${value.trim().slice(0, 160)} (#${info.id})` : `${info.collectionSlug} #${info.id}`
+    const label = typeof value === 'string' && value.trim() ? value.trim().slice(0, 160) : 'this document'
     const intent = { endpoint, documentID: String(info.id), locale: String(locale.code), revision: state.previewRevision, label, modalSlug }
     currentIntent.current = intent
     setPending(intent)
