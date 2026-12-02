@@ -8,6 +8,7 @@ import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { pathToFileURL } from 'node:url'
+import { isDeepStrictEqual } from 'node:util'
 import { recoveryProcessEnvironment } from '../../scripts/lib/recovery-safety.mjs'
 
 export const PG_BIN = '/opt/homebrew/opt/postgresql@18/bin'
@@ -34,13 +35,23 @@ export function parseTOC(listing) {
   })
 }
 
-export function selectApplicationTOC(entries) {
+function isLegacyAuthSupport(entry) {
+  return (entry.type === 'SCHEMA' && entry.schema === '-' && entry.object.startsWith('auth ')) ||
+    (entry.type === 'FUNCTION' && entry.schema === 'auth' && entry.object.startsWith('role() '))
+}
+
+export function selectApplicationTOC(entries, { legacyAuthSupport = false } = {}) {
   const included = [], omitted = []
+  if (legacyAuthSupport && (entries.filter(entry => isLegacyAuthSupport(entry) && entry.type === 'SCHEMA').length !== 1 ||
+      entries.filter(entry => isLegacyAuthSupport(entry) && entry.type === 'FUNCTION').length !== 1)) {
+    throw new Error('Legacy support requires the exact archived auth schema and auth.role() function, each once')
+  }
   for (const entry of entries) {
     let reason
     if (['ACL', 'DEFAULT ACL'].includes(entry.type)) reason = 'Privileges require separate reviewed role reconstruction'
     else if (entry.type.startsWith('PUBLICATION') || entry.type === 'SUBSCRIPTION') reason = 'Provider replication configuration is outside the local rehearsal'
-    else if (entry.schema !== 'public' && !(entry.type === 'SCHEMA' && entry.object.startsWith('public '))) {
+    else if (entry.schema !== 'public' && !(entry.type === 'SCHEMA' && entry.object.startsWith('public ')) &&
+        !(legacyAuthSupport && isLegacyAuthSupport(entry))) {
       reason = entry.type === 'EXTENSION' ? 'Extension installation is provider-specific; dependencies must still restore successfully'
         : 'Outside public application schema (managed/global object)'
     }
@@ -53,16 +64,22 @@ export function selectApplicationTOC(entries) {
 
 export function parseArgs(args) {
   const values = {}
-  for (let i = 0; i < args.length; i += 2) {
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--legacy-auth-support' && !values.legacyAuthSupport) {
+      values.legacyAuthSupport = true
+      continue
+    }
     const key = args[i]?.slice(2)
     if (!['archive', 'label', 'expected'].includes(key) || args[i] !== '--' + key || !args[i + 1] || values[key]) {
-      throw new Error('Usage: restore_verify.mjs --archive /private/full.dump --label cms|website|legacy [--expected /private/inventory.json]')
+      throw new Error('Usage: restore_verify.mjs --archive /private/full.dump --label cms|website|legacy [--expected /private/inventory.json] [--legacy-auth-support]')
     }
-    values[key] = args[i + 1]
+    values[key] = args[++i]
   }
   if (!values.archive || !path.isAbsolute(values.archive) || !['cms', 'website', 'legacy'].includes(values.label) ||
-      (values.expected && !path.isAbsolute(values.expected))) throw new Error('Absolute archive path and a known label are required')
-  return { archive: values.archive, label: values.label, expected: values.expected }
+      (values.expected && !path.isAbsolute(values.expected)) || (values.legacyAuthSupport && values.label !== 'legacy')) {
+    throw new Error('Absolute archive path and a known label are required; legacy support is only allowed for the legacy label')
+  }
+  return { archive: values.archive, label: values.label, expected: values.expected, legacyAuthSupport: values.legacyAuthSupport === true }
 }
 
 async function privateFile(filename) {
@@ -186,6 +203,7 @@ export async function inventory(cluster) {
 }
 
 export async function verifyArchive(options) {
+  if (options.legacyAuthSupport && options.label !== 'legacy') throw new Error('Legacy support is only allowed for the legacy label')
   await privateFile(options.archive)
   if (options.expected) await privateFile(options.expected)
   const handle = await open(options.archive, 'r')
@@ -193,7 +211,7 @@ export async function verifyArchive(options) {
   const archiveSha256 = await digest(options.archive)
   const listing = await command('pg_restore', ['--list', options.archive])
   const toc = parseTOC(listing)
-  const selection = selectApplicationTOC(toc)
+  const selection = selectApplicationTOC(toc, options)
   const cluster = await startLocalCluster(options.label)
   const evidencePath = path.join(cluster.directory, 'verification.json')
   const report = { label: options.label, startedAt: new Date().toISOString(), scope: 'Local public application schema/data rehearsal; NOT a full Supabase platform restore',
@@ -202,6 +220,12 @@ export async function verifyArchive(options) {
       dumpVersion: /^;\s+Dumped by pg_dump version: (.+)$/m.exec(listing)?.[1] ?? null }, local: cluster.state,
     sourceComparison: options.expected ? 'pending' : 'NOT PERFORMED: no source snapshot manifest supplied',
     included: selection.included, omitted: selection.omitted,
+    adaptations: options.legacyAuthSupport ? {
+      archivedSupportEntries: selection.included.filter(isLegacyAuthSupport),
+      localRolePlaceholders: ['authenticated', 'service_role'].map(name => ({ name, canLogin: false,
+        superuser: false, createDb: false, createRole: false, inherit: false, replication: false, bypassRls: false, memberships: [] })),
+      limitation: 'Provider authentication and role semantics are not reconstructed; inert local roles only allow unchanged policy definitions to restore.',
+    } : null,
     limitations: ['Managed schemas/global objects are omitted individually above; original full archive is retained unchanged.',
       'Ownership and ACL/default privileges are not restored; roles/passwords require separate reviewed reconstruction.',
       'Vault keys, platform configuration, managed extensions and media/object bytes are not verified.',
@@ -209,15 +233,24 @@ export async function verifyArchive(options) {
       'A successful local restore/hash inventory alone does not establish equality with the live source.'] }
   try {
     await writeFile(path.join(cluster.directory, 'archive.toc'), listing, { mode: 0o600, flag: 'wx' })
+    if (options.legacyAuthSupport) {
+      await cluster.sql(['authenticated', 'service_role'].map(name =>
+        `CREATE ROLE ${quote(name)} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;`).join('\n'))
+      const roles = JSON.parse(await cluster.sql(`SELECT json_agg(json_build_object('name',rolname,'canLogin',rolcanlogin,'superuser',rolsuper,'createDb',rolcreatedb,'createRole',rolcreaterole,'inherit',rolinherit,'replication',rolreplication,'bypassRls',rolbypassrls,'memberships',(SELECT coalesce(json_agg(pg_get_userbyid(roleid)),'[]'::json) FROM pg_auth_members WHERE member=r.oid)) ORDER BY rolname) FROM pg_roles r WHERE rolname IN ('authenticated','service_role');`))
+      if (!isDeepStrictEqual(roles, report.adaptations.localRolePlaceholders)) throw new Error('Local placeholder role restrictions were not preserved')
+      report.adaptations.localRolePlaceholders = roles
+    }
     const list = path.join(cluster.directory, 'application.toc')
     await writeFile(list, selection.included.map(entry => entry.line).join('\n') + '\n', { mode: 0o600, flag: 'wx' })
     await cluster.pg('pg_restore', ['--exit-on-error', '--single-transaction', '--no-owner', '--no-privileges', '--no-password', '--use-list', list, '--dbname', cluster.database, options.archive], { timeout: 900_000 })
+    if (options.legacyAuthSupport) report.adaptations.authRoleDefinitionSha256 = createHash('sha256')
+      .update(await cluster.sql("SELECT pg_get_functiondef('auth.role()'::regprocedure);")).digest('hex')
     report.inventory = await inventory(cluster)
     const expectedDataEntries = selection.included.filter(entry => entry.type === 'TABLE DATA').length
     if (report.inventory.tables.length < expectedDataEntries) throw new Error('Restored relation inventory is incomplete')
     if (options.expected) {
       const expected = JSON.parse(await readFile(options.expected, 'utf8'))
-      if (expected.algorithm !== report.inventory.algorithm || JSON.stringify(expected) !== JSON.stringify(report.inventory)) throw new Error('Source inventory comparison failed')
+      if (expected.algorithm !== report.inventory.algorithm || !isDeepStrictEqual(expected, report.inventory)) throw new Error('Source inventory comparison failed')
       report.sourceComparison = 'MATCH: all supplied inventory fields, counts, hashes and sequence states'
     }
     if (await digest(options.archive) !== archiveSha256) throw new Error('Original archive changed during verification')

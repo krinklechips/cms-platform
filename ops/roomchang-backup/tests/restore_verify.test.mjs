@@ -23,13 +23,14 @@ test('selects public data and schema without concealing public failures', () => 
 
 test('CLI cannot receive a connection target or reuse an arbitrary output directory', () => {
   assert.deepEqual(parseArgs(['--archive', '/private/full.dump', '--label', 'cms']), {
-    archive: '/private/full.dump', label: 'cms', expected: undefined,
+    archive: '/private/full.dump', label: 'cms', expected: undefined, legacyAuthSupport: false,
   })
   for (const args of [
     ['--archive', '/private/x', '--label', 'cms', '--host', 'example.com'],
     ['--archive', 'relative.dump', '--label', 'cms'],
     ['--archive', '/private/x', '--label', '../cms'],
     ['--archive', '/private/x', '--label', 'cms', '--output', '/tmp/shared'],
+    ['--archive', '/private/x', '--label', 'cms', '--legacy-auth-support'],
   ]) assert.throws(() => parseArgs(args))
 })
 
@@ -110,5 +111,71 @@ test('real custom archive restores records/history/sequences with lossless hashe
     await rm(source.directory, { recursive: true, force: true })
     if (result) await rm(path.dirname(result.evidencePath), { recursive: true, force: true })
     if (failureEvidence) await rm(path.dirname(failureEvidence), { recursive: true, force: true })
+  }
+})
+
+
+test('legacy support is explicit, exact and preserves every public entry', () => {
+  const toc = parseTOC(`15; 2615 1 SCHEMA - auth owner
+397; 1255 2 FUNCTION auth role() owner
+398; 1255 3 FUNCTION auth uid() owner
+500; 1259 4 TABLE public enquiries owner
+501; 0 4 TABLE DATA public enquiries owner
+502; 3256 5 POLICY public enquiries read_authenticated owner`)
+  const baseline = selectApplicationTOC(toc)
+  const adapted = selectApplicationTOC(toc, { legacyAuthSupport: true })
+  assert.deepEqual(adapted.included.filter(x => x.schema === 'public'), baseline.included)
+  assert.deepEqual(adapted.included.filter(x => x.schema !== 'public').map(x => x.id), [15, 397])
+  assert.equal(adapted.omitted.some(x => x.id === 398), true)
+  assert.throws(() => selectApplicationTOC(toc.filter(x => x.id !== 397), { legacyAuthSupport: true }), /exact archived/)
+  assert.equal(parseArgs(['--archive', '/private/x', '--label', 'legacy', '--legacy-auth-support']).legacyAuthSupport, true)
+})
+
+test('actual legacy support restores unchanged policies using archived auth.role, without masking missing auth tables', async () => {
+  process.umask(0o077)
+  const source = await startLocalCluster()
+  const evidence = []
+  try {
+    await source.sql(`CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN;
+      CREATE SCHEMA auth;
+      CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE AS $$ SELECT NULLIF(current_setting('request.jwt.claim.role',true),'') $$;
+      CREATE TABLE auth.users (id bigint PRIMARY KEY);
+      CREATE TABLE public.enquiries (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, message text);
+      INSERT INTO public.enquiries(message) VALUES ('preserve this record');
+      ALTER TABLE public.enquiries ENABLE ROW LEVEL SECURITY;
+      CREATE POLICY authenticated_read ON public.enquiries TO authenticated USING (auth.role()='authenticated');
+      CREATE POLICY service_read ON public.enquiries TO service_role USING (true);`)
+    const archive = path.join(source.directory, 'legacy.dump')
+    await source.pg('pg_dump', ['--format=custom', '--file', archive])
+    await chmod(archive, 0o600)
+    await assert.rejects(async () => {
+      try { await verifyArchive({ archive, label: 'legacy' }) }
+      catch (error) { evidence.push(error.evidencePath); throw error }
+    }, /pg_restore failed/)
+    const result = await verifyArchive({ archive, label: 'legacy', legacyAuthSupport: true })
+    evidence.push(result.evidencePath)
+    assert.equal(result.report.status, 'passed-public-application-restore')
+    assert.equal(result.report.clusterStopped, true)
+    assert.equal(result.report.inventory.tables[0].count, 1)
+    assert.equal(result.report.inventory.policies.length, 2)
+    assert.equal(result.report.inventory.constraints.some(x => x.type === 'p'), true)
+    assert.deepEqual(result.report.adaptations.localRolePlaceholders.map(x => x.name), ['authenticated', 'service_role'])
+    assert.equal(result.report.adaptations.localRolePlaceholders.every(x => x.canLogin === false && x.superuser === false && x.bypassRls === false), true)
+    assert.equal(result.report.adaptations.archivedSupportEntries.length, 2)
+    assert.match(result.report.adaptations.limitation, /authentication.*not reconstructed/)
+    assert.equal(result.report.omitted.some(x => x.type === 'TABLE DATA' && x.schema === 'auth'), true)
+    await source.sql('ALTER TABLE public.enquiries ADD COLUMN user_id bigint REFERENCES auth.users(id);')
+    const broken = path.join(source.directory, 'legacy-broken.dump')
+    await source.pg('pg_dump', ['--format=custom', '--file', broken])
+    await chmod(broken, 0o600)
+    await assert.rejects(async () => {
+      try { await verifyArchive({ archive: broken, label: 'legacy', legacyAuthSupport: true }) }
+      catch (error) { evidence.push(error.evidencePath); throw error }
+    }, /pg_restore failed/)
+    assert.equal(JSON.parse(await readFile(evidence.at(-1), 'utf8')).clusterStopped, true)
+  } finally {
+    await source.stop()
+    await rm(source.directory, { recursive: true, force: true })
+    for (const filename of evidence) if (filename) await rm(path.dirname(filename), { recursive: true, force: true })
   }
 })
