@@ -11,7 +11,7 @@ test('native production confirmation captures sandbox revision and rejects chang
   const source = new URL('../src/components/ProductionPublishButton.tsx', import.meta.url)
   const { Window } = await import('happy-dom')
   const window = new Window({ url: 'https://roomchang.serviettelab.com/admin/collections/services/7' })
-  let modified = false; let permission = true; let processing = false; let uploading = false; let id = 7; let locale = 'kh'; let lastUpdateTime = 1
+  let modified = false; let permission = true; let processing = false; let uploading = false; let id = 7; let locale = 'kh'; let lastUpdateTime = 1; let unpublishedVersionCount = 0
   let revision = 'reviewed-sandbox-revision'; let productionRevision: string | null = null; let responseStatus = 200
   let statusResponse: Response | undefined
   let postWait: Promise<void> | undefined
@@ -62,7 +62,7 @@ test('native production confirmation captures sandbox revision and rejects chang
   const ui = { Button, ConfirmationModal: nativeConfirmation.exports.ConfirmationModal, useModal: modal.useModal,
     PopupList: { ButtonGroup: ({ children }: { children: React.ReactNode }) => React.createElement('div', { role: 'menu' }, children),
       Button: ({ children, onClick, disabled }: TestButtonProps) => React.createElement('button', { onClick, disabled }, children) },
-    useDocumentInfo: () => ({ id, collectionSlug: 'services', hasPublishPermission: permission, hasPublishedDoc: true, unpublishedVersionCount: 0,
+    useDocumentInfo: () => ({ id, collectionSlug: 'services', hasPublishPermission: permission, hasPublishedDoc: true, unpublishedVersionCount,
       lastUpdateTime, uploadStatus: uploading ? 'uploading' : 'idle', data: { name: humanLabel }, docConfig: { admin: { useAsTitle: 'name' } } }),
     useConfig: () => ({ config: { routes: { api: '/api' } } }), useLocale: () => ({ code: locale }), useFormModified: () => modified, useFormProcessing: () => processing }
   const output = { exports: {} as { ProductionPublishButton: React.ComponentType } }
@@ -152,8 +152,19 @@ test('native production confirmation captures sandbox revision and rejects chang
     await act(async () => [...container.querySelectorAll('button')].find(item => item.getAttribute('aria-label') === 'Production options')!.click())
     assert.equal(container.querySelectorAll('a').length, 0, 'Remove the published-preview menu item entirely')
     assert.ok(button('Unpublish from production'))
-    modified = true; await render(); assert.equal(button().disabled, true)
-    modified = false; processing = true; await render(); assert.equal(button().disabled, true)
+    const status = () => container.querySelector('[role="status"]')?.textContent
+    modified = true; await render()
+    assert.equal(status(), 'Unsaved changes')
+    assert.equal(button().disabled, true)
+    modified = false; unpublishedVersionCount = 1; await render()
+    assert.equal(status(), 'Draft saved')
+    assert.equal(button().disabled, true)
+    unpublishedVersionCount = 0; lastUpdateTime++; await render()
+    assert.equal(status(), 'Published to production')
+    revision = 'new-sandbox-revision'; lastUpdateTime++; await render()
+    assert.equal(status(), 'Earlier version published')
+    assert.equal(button().disabled, false)
+    processing = true; await render(); assert.equal(button().disabled, true)
     processing = false; permission = false; await render(); assert.equal(container.querySelectorAll('button').length, 0)
     permission = true; window.happyDOM.setURL('https://meanpack.serviettelab.com/admin/collections/services/8'); await render()
     assert.equal(container.querySelectorAll('button').length, 0)
