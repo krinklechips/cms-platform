@@ -1,0 +1,124 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { mkdtemp, rm } from 'node:fs/promises'
+import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+import pg from 'pg'
+import { drizzle } from '@payloadcms/db-postgres/drizzle/node-postgres'
+import { postgresAdapter, type PostgresAdapter } from '@payloadcms/db-postgres'
+import { buildConfig, createLocalReq, getPayload, handleEndpoints, initTransaction, commitTransaction, type Payload } from 'payload'
+import { ProductionReleases, ProductionReleaseEvents } from '../src/collections/ProductionReleases'
+import { productionPublishingEndpoints } from '../src/lib/production-publishing'
+import { withDrafts } from '../src/lib/with-drafts'
+import { withEditorialConcurrency } from '../src/lib/with-editorial-concurrency'
+import { lockEditorialDocument } from '../src/lib/editorial-lock'
+import { migrations } from '../src/migrations'
+
+const binaries = '/opt/homebrew/opt/postgresql@18/bin'
+test('isolated PostgreSQL release migration preserves all tables and native preview lock prevents stale promotion races', {
+  timeout: 120000, skip: !existsSync(`${binaries}/initdb`) ? 'Local PostgreSQL unavailable' : false,
+}, async t => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'production-release-pg-'))
+  const cluster = path.join(directory, 'cluster')
+  const socket = net.createServer()
+  await new Promise<void>(resolve => socket.listen(0, '127.0.0.1', resolve))
+  const port = (socket.address() as net.AddressInfo).port
+  await new Promise<void>(resolve => socket.close(() => resolve()))
+  const command = (name: string, args: string[]) => execFileSync(`${binaries}/${name}`, args, {
+    encoding: 'utf8', env: { PATH: process.env.PATH, HOME: directory, LC_ALL: 'C', NODE_ENV: 'test' },
+  })
+  let running = false; let cms: Payload | undefined; let pool: pg.Pool | undefined
+  const acquired = new Set<pg.PoolClient>()
+  class FixturePool extends pg.Pool {
+    constructor(options?: pg.PoolConfig) { super(options); this.on('acquire', client => acquired.add(client)); this.on('release', (_error, client) => acquired.delete(client)) }
+  }
+  try {
+    command('initdb', ['-D', cluster, '-U', 'production_fixture', '-A', 'trust', '--no-locale'])
+    command('pg_ctl', ['-D', cluster, '-l', path.join(directory, 'postgres.log'), '-o', `-h 127.0.0.1 -p ${port} -k ${directory}`, '-w', 'start'])
+    running = true
+    const options = { host: '127.0.0.1', port, user: 'production_fixture', database: 'postgres', ssl: false as const }
+    pool = new pg.Pool(options)
+    await t.test('the real additive migration changes only the two new release tables', async () => {
+      const migration = migrations.find(item => item.name === '20261202_140000_production_releases')!
+      assert.ok(migration)
+      for (const previous of migrations.slice(0, migrations.indexOf(migration))) await previous.up({ db: drizzle(pool!) } as never)
+      const tenant = (await pool!.query("INSERT INTO tenants(name,slug) VALUES('Release fixture','release-fixture') RETURNING id")).rows[0].id
+      const page = (await pool!.query("INSERT INTO pages(tenant_id,slug,_status) VALUES($1,'existing-release-page','published') RETURNING id", [tenant])).rows[0].id
+      for (const locale of ['en', 'kh', 'cn']) await pool!.query('INSERT INTO pages_locales(_parent_id,_locale,title) VALUES($1,$2,$3)', [page, locale, `${locale} original`])
+      const version = (await pool!.query("INSERT INTO _pages_v(parent_id,version_tenant_id,version__status,latest) VALUES($1,$2,'draft',true) RETURNING id", [page, tenant])).rows[0].id
+      for (const locale of ['en', 'kh', 'cn']) await pool!.query('INSERT INTO _pages_v_locales(_parent_id,_locale,version_title) VALUES($1,$2,$3)', [version, locale, `${locale} private draft`])
+      const tables = (await pool!.query("SELECT table_name FROM information_schema.tables WHERE table_schema='public' ORDER BY table_name")).rows.map(row => row.table_name as string)
+      const columns = async () => (await pool!.query("SELECT table_name,column_name,data_type,is_nullable,column_default FROM information_schema.columns WHERE table_schema='public' ORDER BY table_name,ordinal_position")).rows
+      const beforeColumns = await columns()
+      const rows = new Map<string, unknown>()
+      for (const table of tables) rows.set(table, (await pool!.query(`SELECT * FROM "${table}" ORDER BY id`)).rows)
+      await migration.up({ db: drizzle(pool!) } as never)
+      const added = new Set(['production_releases', 'production_release_events'])
+      assert.deepEqual((await columns()).filter(row => !added.has(row.table_name)), beforeColumns)
+      for (const table of tables) assert.deepEqual((await pool!.query(`SELECT * FROM "${table}" ORDER BY id`)).rows, rows.get(table), `${table} must be preserved`)
+      await assert.rejects(() => migration.down({ db: drizzle(pool!) } as never), /retained/)
+      t.diagnostic(`Verified preservation of ${tables.length} existing tables and all editorial/draft/version rows`)
+    })
+    // The native race uses a second empty owned database, leaving migration preservation evidence intact.
+    await pool.query('CREATE DATABASE production_race_fixture')
+    const key = randomUUID()
+    cms = await getPayload({ key, config: buildConfig({ secret: 'production-race-fixture-only', telemetry: false, typescript: { autoGenerate: false },
+      db: postgresAdapter({ pool: { ...options, database: 'production_race_fixture' }, push: true, disableCreateDatabase: true, pg: { ...pg, Pool: FixturePool } }),
+      localization: { locales: ['en', 'kh', 'cn'], defaultLocale: 'en', fallback: false },
+      endpoints: productionPublishingEndpoints,
+      collections: [
+        { slug: 'users', auth: true, fields: [{ name: 'roles', type: 'select', hasMany: true, options: ['editor'] },
+          { name: 'tenants', type: 'array', fields: [{ name: 'tenant', type: 'relationship', relationTo: 'tenants' }] }] },
+        { slug: 'tenants', fields: [{ name: 'name', type: 'text' }, { name: 'slug', type: 'text' }, { name: 'enabledCollections', type: 'json' },
+          { name: 'domains', type: 'array', fields: [{ name: 'domain', type: 'text' }] }] },
+        withEditorialConcurrency(withDrafts({ slug: 'pages', access: { read: () => true, update: ({ req }) => Boolean(req.user) },
+          fields: [{ name: 'tenant', type: 'relationship', relationTo: 'tenants' }, { name: 'title', type: 'text', localized: true }] })),
+        ProductionReleases, ProductionReleaseEvents,
+      ],
+    }) })
+    const payload = cms
+    const tenant = await payload.create({ collection: 'tenants', data: { name: 'Roomchang', slug: 'roomchang', enabledCollections: ['pages'], domains: [{ domain: 'roomchang.serviettelab.com' }] } as never })
+    const user = { ...await payload.create({ collection: 'users', data: { email: 'race@example.invalid', password: 'isolated-race-password', roles: ['editor'], tenants: [{ tenant: tenant.id }] } as never }), collection: 'users' as const }
+    const login = await payload.login({ collection: 'users', data: { email: user.email, password: 'isolated-race-password' } })
+    const source = await payload.create({ collection: 'pages', locale: 'en', data: { tenant: tenant.id, title: 'Reviewed preview', _status: 'published' } as never })
+    const headers = { host: 'roomchang.serviettelab.com', authorization: `JWT ${login.token}`, 'Content-Type': 'application/json' }
+    const invoke = (method = 'GET', body?: unknown) => handleEndpoints({ config: payload.config, payloadInstanceCacheKey: key,
+      request: new Request(`https://roomchang.serviettelab.com/api/production-publishing/pages/${source.id}?locale=en`, { method, headers, ...(body ? { body: JSON.stringify(body) } : {}) }) })
+    const reviewed = await (await invoke()).json()
+    const writer = await createLocalReq({ locale: 'en', user }, payload)
+    await initTransaction(writer)
+    await lockEditorialDocument(writer, 'pages', source.id)
+    const opened = await payload.findByID({ collection: 'pages', id: source.id, locale: 'en', draft: true, user, req: writer })
+    await payload.update({ collection: 'pages', id: source.id, locale: 'en', user, req: writer,
+      data: { title: 'New preview committed during promotion', _status: 'published', _editorialRevision: opened._editorialRevision } as never })
+    let finished = false
+    const pending = invoke('POST', { action: 'publish', expectedRevision: reviewed.previewRevision }).then(response => { finished = true; return response })
+    const db = (payload.db as unknown as PostgresAdapter).pool
+    let waiting = false
+    for (let attempt = 0; attempt < 200; attempt++) {
+      if ((await db.query("SELECT 1 FROM pg_locks WHERE locktype='advisory' AND NOT granted")).rowCount) { waiting = true; break }
+      if (finished) break
+      await new Promise(resolve => setTimeout(resolve, 10))
+    }
+    assert.equal(waiting, true, 'Promotion must wait for the native preview document transaction lock')
+    await commitTransaction(writer)
+    assert.equal((await pending).status, 409, 'A preview committed during promotion invalidates the reviewed revision')
+    assert.equal((await payload.count({ collection: 'production-releases' })).totalDocs, 0)
+    const fresh = await (await invoke()).json()
+    assert.equal((await invoke('POST', { action: 'publish', expectedRevision: fresh.previewRevision })).status, 200)
+  } finally {
+    if (cms) {
+      const db = (cms.db as unknown as PostgresAdapter).pool
+      await cms.destroy()
+      for (const client of acquired) client.release(true)
+      await db.end()
+    }
+    await pool?.end()
+    if (running) command('pg_ctl', ['-D', cluster, '-m', 'immediate', '-w', 'stop'])
+    await rm(directory, { recursive: true, force: true })
+  }
+})

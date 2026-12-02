@@ -144,19 +144,7 @@ function meanpackPreviewConfig() {
   return tenant && secret?.trim() && origin ? { origin, secret, tenant } : null
 }
 
-export const getPreviewUrl: Exclude<LivePreviewConfig['url'], string | null | undefined> = async ({ data, locale, collectionConfig, req }) => {
-  const loc = locale?.code === 'kh' || locale?.code === 'cn' ? locale.code : 'en'
-  const collection = collectionConfig?.slug ?? ''
-  if (collection === 'meanpack-websites') {
-    const config = meanpackPreviewConfig()
-    if (!config || (locale?.code && locale.code !== loc)
-      || !await canPreviewDocument(collection, data ?? {}, req, loc, config.tenant)) return null
-    const url = new URL('/api/preview', config.origin)
-    url.searchParams.set('secret', config.secret)
-    url.searchParams.set('redirect', `/${loc}`)
-    return url.href
-  }
-  if (!await canPreviewDocument(collection, data ?? {}, req, loc, process.env.DUMMY_SITE_TENANT_ID?.trim())) return null
+export async function getRoomchangPreviewPath(collection: string, data: Record<string, unknown>, loc: 'en' | 'kh' | 'cn', req?: PayloadRequest): Promise<string | null> {
   const slug = typeof data?.slug === 'string' ? encodeURIComponent(data.slug.trim()) : ''
   const pages: Record<string, string | null> = {
     services: slug ? `/services/${slug}` : '/services',
@@ -193,6 +181,23 @@ export const getPreviewUrl: Exclude<LivePreviewConfig['url'], string | null | un
     : collection === 'pricing-comparison-rows'
       ? await comparisonRowPath(data?.set, req, loc)
       : Object.hasOwn(pages, collection) ? pages[collection] : null
+  return page
+}
+
+export const getPreviewUrl: Exclude<LivePreviewConfig['url'], string | null | undefined> = async ({ data, locale, collectionConfig, req }) => {
+  const loc = locale?.code === 'kh' || locale?.code === 'cn' ? locale.code : 'en'
+  const collection = collectionConfig?.slug ?? ''
+  if (collection === 'meanpack-websites') {
+    const config = meanpackPreviewConfig()
+    if (!config || (locale?.code && locale.code !== loc)
+      || !await canPreviewDocument(collection, data ?? {}, req, loc, config.tenant)) return null
+    const url = new URL('/api/preview', config.origin)
+    url.searchParams.set('secret', config.secret)
+    url.searchParams.set('redirect', `/${loc}`)
+    return url.href
+  }
+  if (!await canPreviewDocument(collection, data ?? {}, req, loc, process.env.DUMMY_SITE_TENANT_ID?.trim())) return null
+  const page = await getRoomchangPreviewPath(collection, data ?? {}, loc, req)
   if (page === null) return null
 
   const site = (process.env.DUMMY_SITE_URL || 'http://localhost:3200').replace(/\/+$/, '')

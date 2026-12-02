@@ -1,0 +1,322 @@
+import { createHash } from 'node:crypto'
+import { APIError, commitTransaction, docAccessOperation, initTransaction, killTransaction, type CollectionSlug, type Endpoint, type Field, type PayloadRequest, type Where } from 'payload'
+import { CONTENT_COLLECTION_SLUGS, isCollectionEntitled } from './content-collections'
+import { getHostTenant } from './host-scope'
+import { lockEditorialDocument, canonicalEditorialID } from './editorial-lock'
+import { allowCMSBrowserWrite } from './cms-browser-security'
+import { getRoomchangPreviewPath } from './preview-routes'
+
+type Doc = Record<string, unknown>
+type ID = string | number
+export const PRODUCTION_LOCALES = ['en', 'kh', 'cn'] as const
+type Locale = typeof PRODUCTION_LOCALES[number]
+export const PRODUCTION_COLLECTIONS = CONTENT_COLLECTION_SLUGS.filter(slug => !['meanpack-websites', 'enquiries', 'booking-slots'].includes(slug))
+const object = (value: unknown): Doc => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Doc : {}
+const idOf = (value: unknown): unknown => object(value).id ?? value
+const cloneReq = (req: PayloadRequest, user = req.user): PayloadRequest => Object.assign(Object.create(req), req, { user, context: { ...req.context } })
+const privateHeaders = { 'Cache-Control': 'private, no-store', Vary: 'Cookie, Authorization' }
+const json = (data: unknown) => Response.json(data, { headers: privateHeaders })
+const revision = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
+
+function collectionOf(req: PayloadRequest): CollectionSlug {
+  const collection = String(req.routeParams?.collection ?? '')
+  if (!(PRODUCTION_COLLECTIONS as readonly string[]).includes(collection)) throw new APIError('Unsupported production collection.', 400)
+  return collection as CollectionSlug
+}
+function localeOf(req: PayloadRequest, allowAll = false): Locale | 'all' {
+  const locale = req.searchParams?.get('locale') ?? 'en'
+  if (!PRODUCTION_LOCALES.includes(locale as Locale) && !(allowAll && locale === 'all')) throw new APIError('Unsupported production locale.', 400)
+  return locale as Locale | 'all'
+}
+async function roomchang(req: PayloadRequest) {
+  const tenant = await getHostTenant(req)
+  if (!tenant || tenant.slug !== 'roomchang') throw new APIError('Production publishing requires the Roomchang workspace host.', 403)
+  return tenant
+}
+
+/** Keep only public content. Populated tenant metadata and concurrency tokens never enter a release. */
+function publicSnapshot(input: unknown, tenant: ID): unknown {
+  if (Array.isArray(input)) return input.map(value => publicSnapshot(value, tenant))
+  if (input === null || typeof input !== 'object') return input
+  const doc = object(input)
+  if (doc.tenant != null && String(idOf(doc.tenant)) !== String(tenant)) return null
+  const result: Doc = {}
+  for (const [key, value] of Object.entries(doc)) {
+    if (key === '_editorialRevision' || /password|secret|token|salt|hash|actor|authorization|credential/i.test(key) || ['__proto__', 'constructor', 'prototype'].includes(key)) continue
+    result[key] = key === 'tenant' ? tenant : publicSnapshot(value, tenant)
+  }
+  return result
+}
+
+function fieldsOf(fields: Field[]): Field[] {
+  return fields.flatMap(field => field.type === 'tabs' ? field.tabs.flatMap(tab => 'name' in tab && tab.name
+    ? [{ name: tab.name, type: 'group', localized: tab.localized, fields: tab.fields } as Field] : fieldsOf(tab.fields))
+    : !('name' in field) && 'fields' in field ? fieldsOf(field.fields) : [field])
+}
+
+/** A fresh shared container supplies its shape; other languages keep localized values by stable row ID. */
+function preserveLocalized(fields: Field[], fresh: Doc, previous: Doc, req: PayloadRequest): Doc {
+  const next = structuredClone(fresh)
+  for (const field of fieldsOf(fields)) {
+    if (!('name' in field) || !field.name || field.type === 'ui') continue
+    const name = field.name
+    if ('localized' in field && field.localized) {
+      next[name] = structuredClone(previous[name] ?? null)
+    } else if (field.type === 'group') {
+      next[name] = preserveLocalized(field.fields, object(fresh[name]), object(previous[name]), req)
+    } else if (field.type === 'array' || field.type === 'blocks') {
+      const oldRows = Array.isArray(previous[name]) ? previous[name] as Doc[] : []
+      next[name] = (Array.isArray(fresh[name]) ? fresh[name] as Doc[] : []).map(row => {
+        const old = oldRows.find(item => row.id != null && String(item.id) === String(row.id)) ?? {}
+        const schema = field.type === 'array' ? field.fields
+          : (field.blockReferences ?? field.blocks).map(block => typeof block === 'string' ? req.payload.blocks[block] : block)
+            .find(block => block?.slug === row.blockType)?.fields ?? []
+        return preserveLocalized(schema, row, old, req)
+      })
+    }
+  }
+  return next
+}
+
+/** Reconstruct Payload's locale=all shape from frozen per-language documents. */
+function allLocales(fields: Field[], snapshots: Doc, req: PayloadRequest): Doc {
+  const first = PRODUCTION_LOCALES.map(locale => object(snapshots[locale])).find(doc => doc.id != null) ?? {}
+  const result = structuredClone(first)
+  for (const field of fieldsOf(fields)) {
+    if (!('name' in field) || !field.name || field.type === 'ui') continue
+    const name = field.name
+    if (!(name in first)) continue
+    if ('localized' in field && field.localized) result[name] = Object.fromEntries(PRODUCTION_LOCALES.map(locale => [locale, object(snapshots[locale])[name] ?? null]))
+    else if (field.type === 'group') result[name] = allLocales(field.fields, Object.fromEntries(PRODUCTION_LOCALES.map(locale => [locale, object(snapshots[locale])[name]])), req)
+    else if (field.type === 'array' || field.type === 'blocks') result[name] = (Array.isArray(first[name]) ? first[name] as Doc[] : []).map(row => {
+      const schema = field.type === 'array' ? field.fields : (field.blockReferences ?? field.blocks)
+        .map(block => typeof block === 'string' ? req.payload.blocks[block] : block).find(block => block?.slug === row.blockType)?.fields ?? []
+      return allLocales(schema, Object.fromEntries(PRODUCTION_LOCALES.map(locale => [locale,
+        (Array.isArray(object(snapshots[locale])[name]) ? object(snapshots[locale])[name] as Doc[] : []).find(item => String(item.id) === String(row.id))])), req)
+    })
+    else if ((field.type === 'relationship' || field.type === 'upload') && typeof field.relationTo === 'string') {
+      const schema = req.payload.collections[field.relationTo]?.config.fields ?? []
+      if (first[name] && typeof first[name] === 'object' && !Array.isArray(first[name])) result[name] = allLocales(schema,
+        Object.fromEntries(PRODUCTION_LOCALES.map(locale => [locale, object(snapshots[locale])[name]])), req)
+    }
+  }
+  return result
+}
+
+const releaseWhere = (tenant: ID, collection: string, id?: ID): Where => ({ and: [
+  { tenant: { equals: tenant } }, { docCollection: { equals: collection } }, ...(id == null ? [] : [{ documentID: { equals: String(id) } }]),
+] })
+async function readRelease(req: PayloadRequest, tenant: ID, collection: string, id: ID) {
+  return (await req.payload.find({ collection: 'production-releases', where: releaseWhere(tenant, collection, id), limit: 1, depth: 0,
+    overrideAccess: true, req: cloneReq(req) })).docs[0]
+}
+
+/** Trusted published data is reread with anonymous access, never from request data or latest drafts. */
+export async function readPublishedSnapshots(req: PayloadRequest, tenant: ID, collection: CollectionSlug, id: ID): Promise<Doc> {
+  const snapshots: Doc = {}
+  for (const locale of PRODUCTION_LOCALES) {
+    const source = await req.payload.find({ collection, where: { and: [{ id: { equals: id } }, { tenant: { equals: tenant } }] },
+      locale, fallbackLocale: false, depth: 1, draft: false, limit: 1, overrideAccess: false, req: cloneReq(req, null) })
+    const doc = source.docs[0]
+    if (doc && object(doc)._status === 'published') snapshots[locale] = publicSnapshot(doc, tenant)
+  }
+  return snapshots
+}
+
+export function requireProductionStaff(req: PayloadRequest, tenant: Awaited<ReturnType<typeof roomchang>>) {
+  const actor = req.user as unknown as { id?: ID; collection?: string; roles?: string[]; tenants?: { tenant?: unknown }[] } | null
+  if (!actor?.id || actor.collection !== 'users' || !actor.roles?.some(role => ['super-admin', 'tenant-admin', 'editor'].includes(role))) throw new APIError('A staff publisher is required.', 403)
+  if (!actor.roles.includes('super-admin') && !actor.tenants?.some(row => String(idOf(row.tenant)) === String(tenant.id))) throw new APIError('This workspace is not assigned to this publisher.', 403)
+  return String(actor.id)
+}
+
+export async function requirePublisher(req: PayloadRequest, tenant: Awaited<ReturnType<typeof roomchang>>, collection: CollectionSlug, id: ID) {
+  const actorID = requireProductionStaff(req, tenant)
+  if (!isCollectionEntitled(tenant.enabledCollections, collection)) throw new APIError('This section is not enabled for this workspace.', 403)
+  const config = req.payload.collections[collection].config
+  const source = await req.payload.findByID({ collection, id, draft: false, depth: 0, overrideAccess: true, disableErrors: true, req: cloneReq(req) })
+  if (!source || String(idOf(object(source).tenant)) !== String(tenant.id)) throw new APIError('This document does not belong to this workspace.', 403)
+  // Identical to Payload's native hasPublishPermission calculation, including
+  // data-dependent update policies and record filters for the published intent.
+  const allowed = await docAccessOperation({ id: Number(id), collection: { config }, data: { ...source, _status: 'published' }, req: cloneReq(req) })
+  if (!allowed.update) throw new APIError('You do not have permission to publish this document.', 403)
+  return actorID
+}
+
+function requireCMSWriteOrigin(req: PayloadRequest) {
+  const browserRequest = { ...req, url: req.url!, method: req.method, headers: req.headers,
+    cookies: { has: (name: string) => Boolean(req.headers.get('cookie')?.split(';').some(value => value.trim().startsWith(name + '='))) } }
+  if (!allowCMSBrowserWrite(browserRequest as never)) throw new APIError('Publish from this CMS workspace origin.', 403)
+}
+
+function state(snapshots: Doc, release: Awaited<ReturnType<typeof readRelease>>, locale: Locale) {
+  const previewRevision = snapshots[locale] ? revision(snapshots) : null
+  const productionPublished = Array.isArray(release?.locales) && release.locales.includes(locale)
+  return { locale, previewRevision, canPublish: previewRevision !== null, productionPublished,
+    productionRevision: object(release?.revisions)[locale] ?? null, releasedAt: release?.releasedAt ?? null }
+}
+
+/** Only this server-side operation and the explicitly invoked bootstrap write these stores. */
+export async function writeProductionRelease(req: PayloadRequest, args: {
+  tenant: ID; collection: CollectionSlug; id: ID; locale: Locale; action: 'publish' | 'unpublish' | 'bootstrap'; actorID: string; snapshots: Doc;
+}) {
+  const { tenant, collection, id, locale, action, actorID, snapshots } = args
+  const existing = await readRelease(req, tenant, collection, id)
+  const released = object(existing?.snapshots)
+  const locales = new Set(Array.isArray(existing?.locales) ? existing.locales as string[] : [])
+  const revisions = object(existing?.revisions)
+  const previewRevision = snapshots[locale] ? revision(snapshots) : null
+  if (action === 'unpublish') {
+    locales.delete(locale)
+    delete released[locale]
+    delete revisions[locale]
+  } else {
+    if (!previewRevision) throw new APIError('Publish this language to preview first.', 409)
+    for (const language of locales) if (language !== locale && snapshots[language]) released[language] = preserveLocalized(
+      req.payload.collections[collection].config.fields, object(snapshots[language]), object(released[language]), req)
+    released[locale] = structuredClone(snapshots[locale])
+    locales.add(locale)
+    revisions[locale] = previewRevision
+  }
+  const timestamp = new Date().toISOString()
+  const data = { tenant: Number(tenant), docCollection: collection, documentID: String(id), snapshots: released, locales: [...locales], revisions, releasedAt: timestamp }
+  if (existing) await req.payload.update({ collection: 'production-releases', id: existing.id, data, overrideAccess: true, req })
+  else await req.payload.create({ collection: 'production-releases', data, overrideAccess: true, req })
+  await req.payload.create({ collection: 'production-release-events', data: { tenant: Number(tenant), docCollection: collection, documentID: String(id), locale,
+    action, previewRevision, actorID, timestamp }, overrideAccess: true, req })
+  return state(snapshots, await readRelease(req, tenant, collection, id), locale)
+}
+
+const publishing: Endpoint['handler'] = async req => {
+  const collection = collectionOf(req)
+  const locale = localeOf(req) as Locale
+  const tenant = await roomchang(req)
+  const id = canonicalEditorialID(req, collection, String(req.routeParams?.id ?? ''))
+  if (req.method === 'POST') requireCMSWriteOrigin(req)
+  // The source document lock is also used by native preview updates/deletes.
+  const owned = req.method === 'POST' ? await initTransaction(req) : false
+  try {
+    if (req.method === 'POST') {
+      if (await req.transactionID == null) throw new APIError('Production publishing requires transactions.', 503)
+      await lockEditorialDocument(req, collection, id)
+    }
+    const actorID = await requirePublisher(req, tenant, collection, id)
+    const snapshots = await readPublishedSnapshots(req, tenant.id, collection, id)
+    const existing = await readRelease(req, tenant.id, collection, id)
+    const page = snapshots[locale] ? await getRoomchangPreviewPath(collection, object(snapshots[locale]), locale, cloneReq(req, null)) : null
+    const previewUrl = page === null ? null : new URL(`/${locale}${page}`, process.env.DUMMY_SITE_URL || 'https://roomchang-sandbox.vercel.app').href
+    const current = { ...state(snapshots, existing, locale), previewUrl }
+    if (req.method !== 'POST') return json(current)
+    let body: Doc
+    try { body = object(await req.json!()) } catch { throw new APIError('A JSON publishing action is required.', 400) }
+    if (Object.keys(body).some(key => !['action', 'expectedRevision'].includes(key)) || !['publish', 'unpublish'].includes(String(body.action))) throw new APIError('Only an action and expectedRevision may be submitted.', 400)
+    if (!Object.hasOwn(body, 'expectedRevision') || body.expectedRevision !== current.previewRevision) throw new APIError('Preview changed since it was reviewed. Review the latest preview and retry.', 409)
+    const result = await writeProductionRelease(req, { tenant: tenant.id, collection, id, locale, action: body.action as 'publish' | 'unpublish', actorID, snapshots })
+    if (owned) await commitTransaction(req)
+    return json({ ...result, previewUrl })
+  } catch (error) {
+    if (owned) await killTransaction(req)
+    throw error
+  }
+}
+
+function fallbackLocalized(fields: Field[], target: Doc, english: Doc, req: PayloadRequest): Doc {
+  const result = structuredClone(target)
+  for (const field of fieldsOf(fields)) {
+    if (!('name' in field) || !field.name) continue
+    const name = field.name
+    if ('localized' in field && field.localized) {
+      if (result[name] == null) result[name] = structuredClone(english[name] ?? null)
+    } else if (field.type === 'group') result[name] = fallbackLocalized(field.fields, object(target[name]), object(english[name]), req)
+
+    else if (field.type === 'array' || field.type === 'blocks') {
+      const original = Array.isArray(english[name]) ? english[name] as Doc[] : []
+      result[name] = (Array.isArray(target[name]) ? target[name] as Doc[] : []).map(row => {
+        const schema = field.type === 'array' ? field.fields : (field.blockReferences ?? field.blocks)
+          .map(block => typeof block === 'string' ? req.payload.blocks[block] : block).find(block => block?.slug === row.blockType)?.fields ?? []
+        return fallbackLocalized(schema, row, original.find(item => String(item.id) === String(row.id)) ?? {}, req)
+      })
+    } else if ((field.type === 'relationship' || field.type === 'upload') && typeof field.relationTo === 'string') {
+      const schema = req.payload.collections[field.relationTo]?.config.fields ?? []
+      if (target[name] && typeof target[name] === 'object' && !Array.isArray(target[name])) result[name] = fallbackLocalized(schema, object(target[name]), object(english[name]), req)
+    }
+  }
+  return result
+}
+const content: Endpoint['handler'] = async req => {
+  const collection = collectionOf(req)
+  const locale = localeOf(req, true)
+  const fallback = req.searchParams?.get('fallback-locale') ?? 'en'
+  if (!['none', 'en'].includes(fallback)) throw new APIError('Unsupported production fallback locale.', 400)
+  const tenant = await roomchang(req)
+  const integer = (key: string, defaultValue: number, max: number) => {
+    const raw = req.searchParams?.get(key)
+    const value = raw == null ? defaultValue : Number(raw)
+    if (!Number.isSafeInteger(value) || value < 1 || value > max) throw new APIError(`Invalid ${key}.`, 400)
+    return value
+  }
+  const limit = integer('limit', 10, 1000)
+  const page = integer('page', 1, 1000000)
+  const schema = req.payload.collections[collection].config.fields
+  // Paginate the store internally, then filter frozen public fields. Never resolve editorial relations here.
+  const records: Awaited<ReturnType<typeof readRelease>>[] = []
+  let releasePage = 1
+  for (;;) {
+    const result = await req.payload.find({ collection: 'production-releases', where: releaseWhere(tenant.id, collection), limit: 1000, page: releasePage,
+      depth: 0, overrideAccess: true, req: cloneReq(req) })
+    records.push(...result.docs)
+    if (!result.hasNextPage) break
+    releasePage++
+  }
+  let docs = records.flatMap(record => {
+    if (!record) return []
+    const snapshots = object(record.snapshots)
+    const active = Array.isArray(record.locales) ? record.locales : []
+    if (locale === 'all') return active.length ? [allLocales(schema, snapshots, req)] : []
+    if (!active.includes(locale)) return []
+    const doc = object(snapshots[locale])
+    return [fallback === 'en' ? fallbackLocalized(schema, doc, object(snapshots.en), req) : doc]
+  })
+  const at = (doc: Doc, path: string): unknown => path.split('.').reduce<unknown>((value, key) => object(value)[key], doc)
+  for (const [key, value] of req.searchParams ?? []) {
+    const match = /^where\[([a-zA-Z0-9_.-]+)\]\[equals\]$/.exec(key)
+    if (key.startsWith('where') && !match) throw new APIError('Production reads support equality filters only.', 400)
+    if (match) docs = docs.filter(doc => {
+      const found = at(doc, match[1])
+      return Array.isArray(found) ? found.some(item => String(idOf(item)) === value) : found != null && String(idOf(found)) === value
+    })
+  }
+  const sort = req.searchParams?.get('sort') ?? '-createdAt'
+  if (!/^-?[a-zA-Z0-9_.-]+(,-?[a-zA-Z0-9_.-]+)*$/.test(sort) || sort.length > 200) throw new APIError('Invalid sort.', 400)
+  docs.sort((a, b) => {
+    for (const entry of sort.split(',')) {
+      const field = entry.replace(/^-/, '')
+      const left = at(a, field); const right = at(b, field)
+      const order = typeof left === 'number' && typeof right === 'number' ? left - right : String(left ?? '').localeCompare(String(right ?? ''))
+      if (order) return entry.startsWith('-') ? -order : order
+    }
+    return String(a.id).localeCompare(String(b.id))
+  })
+  const totalDocs = docs.length
+  const totalPages = Math.max(1, Math.ceil(totalDocs / limit))
+  const hasNextPage = page < totalPages
+  return Response.json({ docs: docs.slice((page - 1) * limit, page * limit), totalDocs, hasNextPage, nextPage: hasNextPage ? page + 1 : null, page, totalPages, limit },
+    { headers: { 'Cache-Control': 'public, max-age=0, must-revalidate', Vary: 'Host' } })
+}
+
+export const productionPublishingEndpoints: Endpoint[] = [
+  { path: '/production-content/:collection', method: 'get', handler: content },
+  { path: '/production-publishing/:collection/:id', method: 'get', handler: publishing },
+  { path: '/production-publishing/:collection/:id', method: 'post', handler: publishing },
+  { path: '/production-bootstrap', method: 'post', handler: async req => {
+    const tenant = await roomchang(req)
+    requireProductionStaff(req, tenant)
+    requireCMSWriteOrigin(req)
+    let body: Doc
+    try { body = object(await req.json!()) } catch { throw new APIError('A JSON bootstrap action is required.', 400) }
+    if (Object.keys(body).length !== 1 || body.action !== 'bootstrap') throw new APIError('An explicit bootstrap action without content is required.', 400)
+    const { bootstrapProductionReleases } = await import('./production-bootstrap')
+    const host = req.headers.get('x-forwarded-host') ?? req.headers.get('host') ?? ''
+    return json(await bootstrapProductionReleases(req.payload, { host, apply: true, publisherReq: req }))
+  } },
+]

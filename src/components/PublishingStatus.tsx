@@ -5,6 +5,7 @@ import { Button, ExternalLinkIcon, MinimizeMaximizeIcon, useDocumentDrawerContex
 import { publishingState } from '@/lib/publishing-state'
 import { observePreviewToolbarLayout } from '../lib/preview-toolbar-layout'
 import { TranslationStatus } from './TranslationStatus'
+import { ProductionPublishButton } from './ProductionPublishButton'
 
 export const PublishingStatus = () => {
   const { collectionSlug, id, hasPublishedDoc, unpublishedVersionCount } = useDocumentInfo()
@@ -38,6 +39,7 @@ export const PublishingStatus = () => {
   return (
     <div className="cms-preview-action" ref={actionRef}>
       <TranslationStatus />
+      <ProductionPublishButton />
         <span className={modified || processing ? 'cms-pending-state' : 'cms-sr-only'} role="status" aria-live="polite">
           {publishingState({ modified, processing, hasPublishedDoc, unpublishedVersionCount })}
         </span>
