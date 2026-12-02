@@ -62,11 +62,11 @@ for (const shipped of [false, true]) test(`${shipped ? 'shipped bundle' : 'leaf'
     }
     output.exports.PublishButton = new Function(...Object.keys(bindings), `return (${nativeFunction('schedule-publish-').getText(nativeBundle)})`)(...Object.values(bindings))
   }
-  const render = (localeLabel?: string) => act(async () => root.render(React.createElement(output.exports.PublishButton, { label: 'Publish to preview', localeLabel })))
+  const render = (localeLabel?: string) => act(async () => root.render(React.createElement(output.exports.PublishButton, { label: 'Publish to sandbox', localeLabel })))
   try {
     for (const code of ['en', 'kh', 'cn']) {
-      locale = code; await render('Publish to preview')
-      assert.equal(container.querySelector('button')?.textContent, 'Publish to preview')
+      locale = code; await render('Publish to sandbox')
+      assert.equal(container.querySelector('button')?.textContent, 'Publish to sandbox')
       await act(async () => container.querySelector('button')!.click())
       const request = submissions.at(-1)!
       const target = new URL(String(request.action), 'https://cms.example.test')
@@ -76,8 +76,8 @@ for (const shipped of [false, true]) test(`${shipped ? 'shipped bundle' : 'leaf'
       assert.deepEqual(request.overrides, { _status: 'published' })
     }
     await render(); assert.equal(container.querySelector('button')?.textContent, 'Publish in Chinese', 'Other tenants keep native active-locale labels')
-    uploading = true; await render('Publish to preview'); assert.equal(container.querySelector('button')?.disabled, true)
-    permission = false; await render('Publish to preview'); assert.equal(container.querySelector('button'), null)
+    uploading = true; await render('Publish to sandbox'); assert.equal(container.querySelector('button')?.disabled, true)
+    permission = false; await render('Publish to sandbox'); assert.equal(container.querySelector('button'), null)
     assert.equal(flags.length, 3, 'Only successful native form submissions update publication flags')
   } finally {
     await act(async () => root.unmount()); await window.happyDOM.close()

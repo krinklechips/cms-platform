@@ -1,62 +1,132 @@
 import assert from 'node:assert/strict'
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import test from 'node:test'
 import React, { act } from 'react'
 import ts from 'typescript'
 
-type TestButtonProps = { children?: React.ReactNode; onClick?: () => void; disabled?: boolean; url?: string; newTab?: boolean; extraButtonProps?: Record<string, unknown>; SubMenuPopupContent?: React.ComponentType<{ close: () => void }> }
+type TestButtonProps = { children?: React.ReactNode; onClick?: () => void; disabled?: boolean; id?: string; url?: string; newTab?: boolean; extraButtonProps?: Record<string, unknown>; SubMenuPopupContent?: React.ComponentType<{ close: () => void }> }
 
-test('production button releases the reviewed server revision only on clean permitted Roomchang forms', async () => {
+test('native production confirmation captures sandbox revision and rejects changed document/language contexts', async () => {
   const source = new URL('../src/components/ProductionPublishButton.tsx', import.meta.url)
-  assert.ok(existsSync(source), 'Production control must exist')
   const { Window } = await import('happy-dom')
   const window = new Window({ url: 'https://roomchang.serviettelab.com/admin/collections/services/7' })
-  let modified = false; let permission = true; let processing = false; const published = true
+  let modified = false; let permission = true; let processing = false; let uploading = false; let id = 7; let locale = 'kh'; let lastUpdateTime = 1
+  let revision = 'reviewed-sandbox-revision'; let productionRevision: string | null = null; let responseStatus = 200
   const calls: { url: string; init?: RequestInit }[] = []
-  const globals = { window, document: window.document, HTMLElement: window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true,
-    fetch: async (url: string, init?: RequestInit) => { calls.push({ url, init }); return Response.json({ locale: 'kh', previewRevision: 'reviewed-revision',
-      canPublish: published, productionPublished: init?.method === 'POST', productionRevision: init?.method === 'POST' ? 'reviewed-revision' : null, previewUrl: 'https://roomchang-sandbox.vercel.app/kh/services/implants' }) } }
+  const globals = { window, document: window.document, HTMLElement: window.HTMLElement, Element: window.Element, Node: window.Node,
+    Document: window.Document, MutationObserver: window.MutationObserver, getComputedStyle: window.getComputedStyle.bind(window), IS_REACT_ACT_ENVIRONMENT: true,
+    fetch: async (url: string, init?: RequestInit) => {
+      calls.push({ url, init })
+      if (init?.method === 'POST') {
+        if (responseStatus !== 200) return Response.json({ errors: [{ message: 'Sandbox changed since it was reviewed. Review the latest sandbox and retry.' }] }, { status: responseStatus })
+        const body = JSON.parse(String(init.body)); productionRevision = body.action === 'publish' ? body.expectedRevision : null
+      }
+      return Response.json({ locale, previewRevision: revision, canPublish: true, productionPublished: productionRevision !== null,
+        productionRevision, previewUrl: 'https://roomchang-sandbox.vercel.app/kh/services/implants' })
+    } }
   const original = new Map(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]))
   for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { value, writable: true, configurable: true })
   const { createRoot } = await import('react-dom/client')
   const container = window.document.createElement('div'); window.document.body.append(container)
   const root = createRoot(container as unknown as HTMLDivElement)
-  const Button = ({ children, onClick, disabled, SubMenuPopupContent, url, newTab, extraButtonProps }: TestButtonProps) => {
+  const require = createRequire(source)
+  const modal = require('@faceless-ui/modal')
+  const Button = ({ children, onClick, disabled, SubMenuPopupContent, url, newTab, extraButtonProps, id }: TestButtonProps) => {
     const [open, setOpen] = React.useState(false)
     return React.createElement(React.Fragment, null,
-      url ? React.createElement('a', { href: url, target: newTab ? '_blank' : undefined }, children) : React.createElement('button', { onClick, disabled, ...extraButtonProps }, children),
+      url ? React.createElement('a', { href: url, target: newTab ? '_blank' : undefined }, children) : React.createElement('button', { id, onClick, disabled, ...extraButtonProps }, children),
       SubMenuPopupContent && React.createElement('button', { 'aria-label': 'Production options', onClick: () => setOpen(!open) }, '⌄'),
       open && SubMenuPopupContent && React.createElement(SubMenuPopupContent, { close: () => setOpen(false) }))
   }
-  const ui = { Button, PopupList: { ButtonGroup: ({ children }: { children: React.ReactNode }) => React.createElement('div', { role: 'menu' }, children),
-    Button: ({ children, onClick, disabled }: TestButtonProps) => React.createElement('button', { onClick, disabled }, children) },
-    useDocumentInfo: () => ({ id: 7, collectionSlug: 'services', hasPublishPermission: permission, hasPublishedDoc: published, unpublishedVersionCount: 0 }),
-    useConfig: () => ({ config: { routes: { api: '/api' } } }), useLocale: () => ({ code: 'kh' }), useFormModified: () => modified, useFormProcessing: () => processing }
-  const require = createRequire(source)
+  const nativeConfirmation = { exports: {} as { ConfirmationModal: React.ComponentType<Record<string, unknown>> } }
+  const nativePath = new URL('../node_modules/@payloadcms/ui/dist/elements/ConfirmationModal/index.js', import.meta.url)
+  const nativeRequire = createRequire(nativePath)
+  const nativeCode = ts.transpileModule(readFileSync(nativePath, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true } }).outputText
+  const TestModal = (props: Record<string, unknown>) => React.createElement(modal.Modal, { ...props,
+    // HappyDOM has no layout boxes; retain the real focus trap with its documented non-layout visibility check.
+    focusTrapOptions: { tabbableOptions: { displayCheck: 'none' }, delayInitialFocus: false } })
+  new Function('require', 'module', 'exports', nativeCode)((name: string) => {
+    if (name.endsWith('.scss')) return {}
+    if (name === '@faceless-ui/modal') return { ...modal, Modal: TestModal }
+    if (name === '../Button/index.js') return { Button }
+    if (name === '../Drawer/index.js') return { drawerZBase: 100, useDrawerDepth: () => 0 }
+    if (name === '../../providers/Translation/index.js') return { useTranslation: () => ({ t: (key: string) => key === 'general:cancel' ? 'Cancel' : 'Confirm' }) }
+    return nativeRequire(name)
+  }, nativeConfirmation, nativeConfirmation.exports)
+  const ui = { Button, ConfirmationModal: nativeConfirmation.exports.ConfirmationModal,
+    PopupList: { ButtonGroup: ({ children }: { children: React.ReactNode }) => React.createElement('div', { role: 'menu' }, children),
+      Button: ({ children, onClick, disabled }: TestButtonProps) => React.createElement('button', { onClick, disabled }, children) },
+    useDocumentInfo: () => ({ id, collectionSlug: 'services', hasPublishPermission: permission, hasPublishedDoc: true, unpublishedVersionCount: 0,
+      lastUpdateTime, uploadStatus: uploading ? 'uploading' : 'idle', data: { name: 'Implant service' }, docConfig: { admin: { useAsTitle: 'name' } } }),
+    useConfig: () => ({ config: { routes: { api: '/api' } } }), useLocale: () => ({ code: locale }), useFormModified: () => modified, useFormProcessing: () => processing }
   const output = { exports: {} as { ProductionPublishButton: React.ComponentType } }
   const code = ts.transpileModule(readFileSync(source, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText
-  new Function('require', 'module', 'exports', code)((id: string) => id === '@payloadcms/ui' ? ui : require(id), output, output.exports)
-  const render = async () => act(async () => { root.render(React.createElement(output.exports.ProductionPublishButton)); await new Promise(resolve => setTimeout(resolve, 0)) })
-  const button = () => [...container.querySelectorAll('button')].find(item => item.textContent === 'Publish to production')!
+  new Function('require', 'module', 'exports', code)((name: string) => name === '@payloadcms/ui' ? ui : name === '@faceless-ui/modal' ? modal : require(name), output, output.exports)
+  const render = async () => act(async () => {
+    root.render(React.createElement(modal.ModalProvider, { transTime: 0, generateCSS: false }, React.createElement(modal.ModalContainer), React.createElement(output.exports.ProductionPublishButton)))
+    await new Promise(resolve => setTimeout(resolve, 0))
+  })
+  const button = (text = 'Publish to production') => [...window.document.querySelectorAll('button')].find(item => item.textContent === text)!
+  const posts = () => calls.filter(call => call.init?.method === 'POST')
+  const dialog = () => window.document.querySelector('dialog[open]')
+  const clickMain = () => act(async () => { button().focus(); button().click(); await new Promise(resolve => setTimeout(resolve, 0)) })
   try {
-    await render(); assert.ok(button()); assert.equal(button().disabled, false)
-    assert.equal(container.querySelector('a'), null, 'The published-preview link belongs in the production dropdown')
-    assert.equal(container.querySelector('details'), null, 'No second removal action row')
-    assert.equal(container.querySelector('small'), null, 'No explanatory toolbar paragraph')
-    await act(async () => button().click())
-    const posted = calls.find(call => call.init?.method === 'POST')!
-    assert.match(posted.url, /production-publishing\/services\/7\?locale=kh/)
-    assert.deepEqual(JSON.parse(String(posted.init?.body)), { action: 'publish', expectedRevision: 'reviewed-revision' })
-    assert.equal(button().disabled, true, 'Already released preview revisions cannot be promoted redundantly')
-    assert.match(container.textContent!, /already live|already.*production|Preview.*live/i)
+    await render(); assert.equal(button().disabled, false)
+    assert.equal(container.querySelectorAll('details, small').length, 0)
+    await clickMain()
+    assert.equal(posts().length, 0, 'Opening confirmation must never publish')
+    assert.ok(dialog()); assert.equal(dialog()!.getAttribute('aria-modal'), 'true')
+    for (const text of [/Publish to production\?/, /Implant service/, /Khmer/, /saved sandbox/i, /shared images.*all languages/i]) assert.match(dialog()!.textContent!, text)
+    assert.equal(window.document.activeElement?.id, 'confirm-cancel', 'Native focus trap starts at the safe cancel action')
+    await act(async () => { button('Cancel').click(); await new Promise(resolve => setTimeout(resolve, 0)) })
+    // Focus-trap schedules returnFocus after React commits the modal's unmount.
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+    assert.equal(posts().length, 0); assert.equal(Boolean(dialog()), false)
+    assert.equal(window.document.activeElement?.textContent, 'Publish to production', 'Cancel restores focus to the production trigger')
+
+    await clickMain(); revision = 'newer-sandbox-revision'; responseStatus = 409
+    lastUpdateTime++; await render() // Refresh the loaded status while the confirmation remains open.
+    await act(async () => { [...window.document.querySelectorAll('button')].find(item => item.id === 'confirm-action')!.click(); await new Promise(resolve => setTimeout(resolve, 0)) })
+    assert.equal(posts().length, 1)
+    assert.match(posts()[0].url, /production-publishing\/services\/7\?locale=kh/)
+    assert.deepEqual(JSON.parse(String(posts()[0].init?.body)), { action: 'publish', expectedRevision: 'reviewed-sandbox-revision' })
+    assert.match(container.querySelector('[role="alert"]')!.textContent!, /Sandbox changed/); assert.equal(Boolean(dialog()), false)
+
+    responseStatus = 200; lastUpdateTime++; await render(); await clickMain()
+    modified = true; await render()
+    assert.equal(Boolean(dialog()), false, 'Unsaved changes invalidate an open confirmation'); assert.equal(posts().length, 1)
+    modified = false; lastUpdateTime++; await render(); await clickMain()
+    processing = true; await render()
+    assert.equal(Boolean(dialog()), false, 'A native save in progress invalidates an open confirmation'); assert.equal(posts().length, 1)
+    processing = false; lastUpdateTime++; await render(); await clickMain()
+    uploading = true; await render()
+    assert.equal(Boolean(dialog()), false, 'An upload invalidates an open confirmation'); assert.equal(posts().length, 1)
+    uploading = false; lastUpdateTime++; await render(); await clickMain()
+    permission = false; await render()
+    assert.equal(Boolean(dialog()), false, 'Losing publisher permission invalidates an open confirmation'); assert.equal(posts().length, 1)
+    permission = true; lastUpdateTime++; await render(); await clickMain(); locale = 'cn'; await render()
+    assert.equal(Boolean(dialog()), false, 'A language change closes and resets the previous confirmation'); assert.equal(posts().length, 1)
+    await clickMain(); id = 8; await render()
+    assert.equal(Boolean(dialog()), false, 'A document change closes and resets the previous confirmation'); assert.equal(posts().length, 1)
+    await clickMain()
+    assert.match(dialog()!.textContent!, /Chinese/); assert.match(dialog()!.textContent!, /#8/)
+    await act(async () => {
+      const confirm = [...window.document.querySelectorAll('button')].find(item => item.id === 'confirm-action')!
+      confirm.click(); confirm.click()
+      await new Promise(resolve => setTimeout(resolve, 0))
+    })
+    assert.equal(posts().length, 2)
+    assert.match(posts()[1].url, /production-publishing\/services\/8\?locale=cn/)
+    assert.deepEqual(JSON.parse(String(posts()[1].init?.body)), { action: 'publish', expectedRevision: 'newer-sandbox-revision' })
+    assert.equal(button().disabled, true, 'Already released sandbox revisions remain disabled')
     await act(async () => [...container.querySelectorAll('button')].find(item => item.getAttribute('aria-label') === 'Production options')!.click())
-    assert.equal(container.querySelector('a')?.href, 'https://roomchang-sandbox.vercel.app/kh/services/implants')
-    assert.ok([...container.querySelectorAll('button')].find(item => item.textContent === 'Unpublish from production'), 'Removal remains accessible when the main promote action is disabled')
+    assert.equal(container.querySelectorAll('a').length, 0, 'Remove the published-preview menu item entirely')
+    assert.ok(button('Unpublish from production'))
     modified = true; await render(); assert.equal(button().disabled, true)
     modified = false; processing = true; await render(); assert.equal(button().disabled, true)
     processing = false; permission = false; await render(); assert.equal(container.querySelectorAll('button').length, 0)
-    permission = true; window.happyDOM.setURL('https://meanpack.serviettelab.com/admin/collections/services/7'); await render()
+    permission = true; window.happyDOM.setURL('https://meanpack.serviettelab.com/admin/collections/services/8'); await render()
     assert.equal(container.querySelectorAll('button').length, 0)
   } finally {
     await act(async () => root.unmount()); await window.happyDOM.close()

@@ -61,7 +61,7 @@ test('native document slots own four main actions without a separate Roomchang p
     const { PreviewPublishButton } = load('../src/components/PreviewPublishButton.tsx') as { PreviewPublishButton: React.ComponentType }
     const render = () => act(async () => root.render(React.createElement('div', null, React.createElement(RoomchangSaveDraftButton), React.createElement(PreviewPublishButton))))
     await render()
-    assert.deepEqual([...container.querySelectorAll('button')].map(button => button.textContent).filter(text => text !== '⌄'), ['Save Draft', 'Preview', 'Publish to preview', 'Publish to production'])
+    assert.deepEqual([...container.querySelectorAll('button')].map(button => button.textContent).filter(text => text !== '⌄'), ['Save Draft', 'Preview', 'Publish to sandbox', 'Publish to production'])
     assert.equal(container.querySelector('a'), null, 'New-tab links belong in dropdowns, not the main row')
     const previewButton = [...container.querySelectorAll('button')].find(button => button.textContent === 'Preview')!
     assert.equal(previewButton.getAttribute('aria-expanded'), 'false')
