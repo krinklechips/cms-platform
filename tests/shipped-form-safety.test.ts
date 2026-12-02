@@ -28,7 +28,7 @@ for (const protectedCollection of [false, true]) for (const localizedStatus of [
     const callback = nativeCallback(nativeFunction('version:publishChanges'), 'j')
     const calls: { action: string }[] = []
     const scope = { Bg: qs, Mg: formatAdminURL, u: 'idle', g: 'cn', w: '/api', r: undefined, o: 'pages', e: 22,
-      N: localizedStatus, cmsProtected: protectedCollection, m: async (args: { action: string }) => { calls.push(args); return true },
+      N: localizedStatus, cmsProtected: protectedCollection, cmsSubmitPublish: async (args: { action: string }) => { calls.push(args); return true },
       a: () => undefined, l: () => undefined, i: () => undefined }
     await new Function(...Object.keys(scope), `return (${callback.getText(nativeBundle)})`)(...Object.values(scope))()
     assert.equal(calls.length, 1)
