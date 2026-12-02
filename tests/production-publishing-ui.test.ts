@@ -14,6 +14,7 @@ test('native production confirmation captures sandbox revision and rejects chang
   let modified = false; let permission = true; let processing = false; let uploading = false; let id = 7; let locale = 'kh'; let lastUpdateTime = 1
   let revision = 'reviewed-sandbox-revision'; let productionRevision: string | null = null; let responseStatus = 200
   let statusResponse: Response | undefined
+  let postWait: Promise<void> | undefined
   let humanLabel: string | undefined = 'Implant service'
   const calls: { url: string; init?: RequestInit }[] = []
   const globals = { window, document: window.document, HTMLElement: window.HTMLElement, Element: window.Element, Node: window.Node,
@@ -22,6 +23,7 @@ test('native production confirmation captures sandbox revision and rejects chang
       calls.push({ url, init })
       if (init?.method !== 'POST' && statusResponse) return statusResponse
       if (init?.method === 'POST') {
+        await postWait
         if (responseStatus !== 200) return Response.json({ errors: [{ message: 'Sandbox changed since it was reviewed. Review the latest sandbox and retry.' }] }, { status: responseStatus })
         const body = JSON.parse(String(init.body)); productionRevision = body.action === 'publish' ? body.expectedRevision : null
       }
@@ -126,12 +128,24 @@ test('native production confirmation captures sandbox revision and rejects chang
     await clickMain()
     assert.match(dialog()!.textContent!, /Chinese/); assert.match(dialog()!.textContent!, /this document/)
     assert.doesNotMatch(dialog()!.textContent!, /#8|services #/, 'A missing human title must not expose an internal ID or collection slug')
+    let finishPublish!: () => void
+    postWait = new Promise(resolve => { finishPublish = resolve })
     await act(async () => {
       const confirm = [...window.document.querySelectorAll('button')].find(item => item.id === 'confirm-action')!
-      confirm.click(); confirm.click()
+      confirm.click()
       await new Promise(resolve => setTimeout(resolve, 0))
     })
     assert.equal(posts().length, 2)
+    assert.equal(container.querySelector('[role="status"]')?.textContent, 'Publishing to production…')
+    assert.ok(container.querySelector('.cms-publish-spinner'))
+    const confirmingButton = dialog()?.querySelector('#confirm-action')
+    assert.equal(confirmingButton?.textContent, 'Publishing to production…')
+    assert.ok(confirmingButton?.closest('.cms-production-confirmation--publishing'))
+    await act(async () => (confirmingButton as unknown as HTMLButtonElement).click())
+    assert.equal(posts().length, 2, 'Confirming twice must not submit another production request')
+    await act(async () => finishPublish())
+    assert.equal(container.querySelector('[role="status"]')?.textContent, 'Published to production')
+    assert.equal(container.querySelector('.cms-publish-spinner'), null)
     assert.match(posts()[1].url, /production-publishing\/services\/8\?locale=cn/)
     assert.deepEqual(JSON.parse(String(posts()[1].init?.body)), { action: 'publish', expectedRevision: 'newer-sandbox-revision' })
     assert.equal(button().disabled, true, 'Already released sandbox revisions remain disabled')

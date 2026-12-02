@@ -40,7 +40,8 @@ const ScopedProductionPublishButton = () => {
   const modified = useFormModified()
   const processing = useFormProcessing()
   const [loaded, setState] = useState<ReleaseState | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [activeAction, setActiveAction] = useState<'publish' | 'unpublish' | null>(null)
+  const busy = activeAction !== null
   const [error, setError] = useState('')
   const [statusCheck, setStatusCheck] = useState(0)
   const [pending, setPending] = useState<PublishIntent | null>(null)
@@ -99,7 +100,7 @@ const ScopedProductionPublishButton = () => {
     const target = intent?.endpoint ?? endpoint
     const expectedRevision = intent?.revision ?? state?.previewRevision
     currentIntent.current = null
-    setBusy(true); setError('')
+    setActiveAction(action); setError('')
     try {
       const response = await fetch(target, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action, expectedRevision }) })
@@ -110,7 +111,7 @@ const ScopedProductionPublishButton = () => {
         setState(null)
         setError(error instanceof Error && !(error instanceof TypeError) ? error.message : 'Could not confirm the production change.')
       }
-    } finally { if (alive.current) setBusy(false) }
+    } finally { if (alive.current) setActiveAction(null) }
   }
   const alreadyLive = Boolean(state?.productionPublished && state.previewRevision && state.productionRevision === state.previewRevision)
   const reason = busy || processing ? 'Wait for the current save or publication to finish.'
@@ -121,6 +122,10 @@ const ScopedProductionPublishButton = () => {
           : alreadyLive ? 'The saved sandbox is already live. Publish your draft changes to sandbox first.' : ''
   const disabled = Boolean(reason)
   const statusUnavailable = Boolean(error && !state)
+  const idleStatus = statusUnavailable ? 'Unavailable' : 'Checking…'
+  const publishedStatus = alreadyLive ? 'Published to production' : 'Earlier version published'
+  const productionStatus = state?.productionPublished ? publishedStatus : 'Not published'
+  const progress = activeAction === 'unpublish' ? 'Unpublishing from production…' : 'Publishing to production…'
   const descriptionID = `production-state-${info.collectionSlug}-${info.id}-${locale.code}`
   const openConfirmation = () => {
     if (disabled || !state?.previewRevision) return
@@ -142,7 +147,10 @@ const ScopedProductionPublishButton = () => {
         <PopupList.Button disabled={busy || modified || processing || info.uploadStatus === 'uploading'} onClick={() => { close(); void publish('unpublish') }}>Unpublish from production</PopupList.Button>
       </PopupList.ButtonGroup> : undefined}
     >Publish to production</Button>
-    <span role="status" aria-live="polite" className="cms-production-badge">{busy ? 'Updating…' : state?.productionPublished ? 'Live' : state ? 'Not live' : statusUnavailable ? 'Unavailable' : 'Checking…'}</span>
+    <span role="status" className="cms-production-badge cms-publish-progress">
+      {busy && <span className="cms-publish-spinner" aria-hidden="true" />}
+      {busy ? progress : state ? productionStatus : idleStatus}
+    </span>
     <span id={descriptionID} className="cms-sr-only">{reason}</span>
     {error && <span role="alert">{error}</span>}
     {statusUnavailable && <Button type="button" size="small" margin={false} buttonStyle="secondary"
@@ -150,8 +158,9 @@ const ScopedProductionPublishButton = () => {
       Retry status
     </Button>}
     {pending && <ConfirmationModal modalSlug={pending.modalSlug} heading="Publish to production?"
+      className={activeAction === 'publish' ? 'cms-production-confirmation--publishing' : undefined}
       body={<p>Publish <strong>{pending.label}</strong> in <strong>{language}</strong> from the saved sandbox to production? Shared images apply to all languages.</p>}
-      cancelLabel="Cancel" confirmLabel="Publish to production" confirmingLabel="Publishing…"
+      cancelLabel="Cancel" confirmLabel="Publish to production" confirmingLabel="Publishing to production…"
       onCancel={() => { currentIntent.current = null; setPending(null) }}
       onConfirm={() => publish('publish', pending)} />}
   </div>
