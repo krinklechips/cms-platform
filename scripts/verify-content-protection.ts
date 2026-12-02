@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { getPayload } from 'payload'
@@ -26,7 +27,7 @@ try {
   } })
   tenantId = tenant.id
   const editor = await payload.create({ collection: 'users', data: {
-    email: `protection-${stamp}@roomchang.test`, password: 'Local-fixture-only-2026!',
+    email: `protection-${stamp}@roomchang.test`, password: randomBytes(32).toString('hex'),
     roles: ['editor'], tenants: [{ tenant: tenant.id }],
   } })
   editorId = editor.id

@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { createLocalReq, getPayload } from 'payload'
 import { handleStaleDataCheck } from '../node_modules/@payloadcms/ui/dist/utilities/handleStaleDataCheck.js'
@@ -23,7 +24,7 @@ try {
       domains: [{ domain: 'roomchang.localhost' }], subscriptions: [{ module: catalogModule.id, active: true }],
     } })
     await payload.create({ collection: 'users', data: {
-      email: 'editor@roomchang.test', password: 'Local-preview-only-2026!', name: 'Preview Editor',
+      email: 'editor@roomchang.test', password: randomBytes(32).toString('hex'), name: 'Preview Editor',
       roles: ['editor'], tenants: [{ tenant: tenant.id }],
     } })
   }

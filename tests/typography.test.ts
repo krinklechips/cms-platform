@@ -7,21 +7,23 @@ import { compile } from 'sass'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import ts from 'typescript'
+import { typographySiteRoot, typographySource } from '../scripts/lib/typography-paths.mjs'
 import { chromiumExecutable, closeTypographyBrowser, closeTypographyPages, typographyBrowserVersion, typographyPage } from './fixtures/typography-browser'
 
 // npm test does not require a website checkout. The complete release gate is:
-// node scripts/test-typography.mjs --site-root <website> [--browser <Chromium>]
+// ROOMCHANG_TYPOGRAPHY_SITE_ROOT=/path/to/roomchang node scripts/test-typography.mjs
 const complete = process.env.ROOMCHANG_TYPOGRAPHY_COMPLETE === '1'
-const siteRoot = process.env.ROOMCHANG_TYPOGRAPHY_SITE_ROOT
-const siteRequire = siteRoot ? createRequire(resolve(siteRoot, 'package.json')) : null
+const configuredSiteRoot = process.env.ROOMCHANG_TYPOGRAPHY_SITE_ROOT
+const siteRoot = configuredSiteRoot ? typographySiteRoot(configuredSiteRoot) : undefined
+const siteRequire = siteRoot ? createRequire(typographySource(siteRoot, 'package.json')) : null
 const cmsRoot = resolve(import.meta.dirname, '..')
 const cmsRequire = createRequire(resolve(cmsRoot, 'package.json'))
 const cmsCSS = compile(resolve(cmsRoot, 'src/app/(payload)/custom.scss')).css
 const observerJS = ts.transpileModule(readFileSync(resolve(cmsRoot, 'src/lib/cms-content-typography.ts'), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText
-const cmsOptions = { skip: !complete && !chromiumExecutable ? 'Chromium absent; run the complete typography command with --browser.' : false }
-const siteOptions = { skip: !complete && !siteRoot ? 'Website fixture: run scripts/test-typography.mjs --site-root <website> for the complete gate.' : false }
+const cmsOptions = { skip: !complete && !chromiumExecutable ? 'Chromium absent. Set ROOMCHANG_TYPOGRAPHY_BROWSER for the complete gate.' : false }
+const siteOptions = { skip: !complete && !siteRoot ? 'Set ROOMCHANG_TYPOGRAPHY_SITE_ROOT and run scripts/test-typography.mjs for the complete gate.' : false }
 afterEach(closeTypographyPages)
 after(closeTypographyBrowser)
 
@@ -117,8 +119,8 @@ test('CMS text inside localized arrays inherits the selected content language, n
 })
 
 function renderSiteComponent(path: string, name: string, props = {}) {
-  assert.ok(siteRoot, 'Complete typography gate requires --site-root <website checkout>.')
-  const { outputText } = ts.transpileModule(readFileSync(resolve(siteRoot, path), 'utf8'), {
+  assert.ok(siteRoot, 'Complete typography gate requires ROOMCHANG_TYPOGRAPHY_SITE_ROOT.')
+  const { outputText } = ts.transpileModule(readFileSync(typographySource(siteRoot, path), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
   })
   const compiledModule = { exports: {} as Record<string, unknown> }
@@ -142,7 +144,7 @@ async function siteDocument(lang: string, width: number) {
   const page = await typographyPage(html, '', width)
   const candidates = await page.evaluate<string[]>(`Array.from(document.querySelectorAll('[class]')).flatMap(element => Array.from(element.classList))`)
   const { compile } = siteRequire!('@tailwindcss/node')
-  const compiler = await compile(readFileSync(resolve(siteRoot!, 'src/app/globals.css'), 'utf8'), { base: siteRoot, onDependency: () => {} })
+  const compiler = await compile(readFileSync(typographySource(siteRoot!, 'src/app/globals.css'), 'utf8'), { base: siteRoot, onDependency: () => {} })
   // The browser receives actual compiler output, including unmodified layers,
   // media, :lang and escaped Tailwind selectors.
   await page.evaluate(`(() => {const style=document.createElement('style'); style.textContent=${JSON.stringify(compiler.build(candidates))}; document.head.append(style);})()`)

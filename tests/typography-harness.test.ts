@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { after, afterEach, test } from 'node:test'
 import { chromiumExecutable, closeTypographyBrowser, closeTypographyPages, typographyPage } from './fixtures/typography-browser'
 
-const options = { skip: !chromiumExecutable && process.env.ROOMCHANG_TYPOGRAPHY_COMPLETE !== '1' ? 'Chromium unavailable; run the complete typography command with --browser.' : false }
+const options = { skip: !chromiumExecutable && process.env.ROOMCHANG_TYPOGRAPHY_COMPLETE !== '1' ? 'Chromium unavailable. Set ROOMCHANG_TYPOGRAPHY_BROWSER for the complete gate.' : false }
 afterEach(closeTypographyPages)
 after(closeTypographyBrowser)
 

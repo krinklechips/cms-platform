@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { Socket } from 'node:net'
 import { isAbsolute } from 'node:path'
@@ -62,7 +63,7 @@ try {
   }) })
   const cms = payload
   const editor = await cms.create({ collection: 'users', data: {
-    email: 'restore-field-access@example.test', password: 'Memory-fixture-only-2026!',
+    email: 'restore-field-access@example.test', password: randomBytes(32).toString('hex'),
   } as never })
   const user = { ...editor, collection: 'users' } as PayloadRequest['user']
   const content = (locale: Locale, phase: string, price: number) => ({
