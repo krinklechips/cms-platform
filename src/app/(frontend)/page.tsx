@@ -58,7 +58,9 @@ export default async function HomePage() {
           <img src={tenant.logoUrl} alt={tenant.name} style={S.logo} />
         )}
         <h1 style={S.h1}>{tenant.name}</h1>
-        <p style={S.sub}>Content portal — manage your website’s services, team, and media.</p>
+        {tenant.slug !== 'roomchang' && (
+          <p style={S.sub}>Content portal — manage your website’s services, team, and media.</p>
+        )}
         <Link href="/admin" prefetch={false} style={S.cta}>
           Staff sign in
         </Link>
