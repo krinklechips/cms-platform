@@ -77,3 +77,16 @@ test('permits English shared drafts and rejects non-English shared writes, inclu
     })
   }
 })
+
+test('validates Chinese pricing counts against the current locale and compatible legacy placeholders', async () => {
+  const { validateWebsiteCopy, websiteTextPage } = await import('../src/lib/website-text')
+  const bundled = websiteTextPage('pricing')?.fields.find(field => field.key === 'pricing.itemCount')
+  assert.equal(bundled?.defaults?.cn, '{count}项治疗')
+  const validate = (value: unknown, locale: string) => validateWebsiteCopy('pricing', { 'pricing.itemCount': value }, locale)
+  assert.equal(validate(bundled?.defaults?.cn, 'cn'), true)
+  assert.equal(validate('合计 {count} 项疗程', 'cn'), true)
+  assert.equal(validate(bundled?.english, 'cn'), true)
+  assert.equal(typeof validate('合计 {total} 项疗程', 'cn'), 'string')
+  assert.equal(typeof validate('合计 {count, number} 项疗程', 'cn'), 'string')
+  assert.equal(typeof validate('合计 {count} 项疗程', 'en'), 'string')
+})

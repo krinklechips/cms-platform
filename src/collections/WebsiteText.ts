@@ -33,7 +33,7 @@ export const WebsiteText: CollectionConfig = {
         throw new ValidationError({ errors: [{ path: 'copy', message: 'Switch to English to edit or publish this shared website record.' }] })
       }
       if (data && Object.hasOwn(data, 'copy')) {
-        const result = validateWebsiteCopy(definition.page, data.copy)
+        const result = validateWebsiteCopy(definition.page, data.copy, locale)
         if (result !== true) throw new ValidationError({ errors: [{ path: 'copy', message: result }] })
       }
       const copy = data && Object.hasOwn(data, 'copy') ? data.copy : originalDoc?.copy
@@ -49,7 +49,9 @@ export const WebsiteText: CollectionConfig = {
       admin: { components: { Cell: '/components/WebsiteTextPageCell#WebsiteTextPageCell' } },
       options: websiteTextPages.map(({ page, label }) => ({ value: page, label })) },
     { name: 'copy', label: 'Text', type: 'json', localized: true, defaultValue: {},
-      validate: (value, { data }) => validateWebsiteCopy((data as { page?: unknown } | undefined)?.page, value),
+      validate: (value, { data, req }) => validateWebsiteCopy(
+        (data as { page?: unknown } | undefined)?.page, value, req.locale,
+      ),
       admin: { components: { Field: '/components/WebsiteTextFields#WebsiteTextFields' } } },
   ],
 }

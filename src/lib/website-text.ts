@@ -32,7 +32,7 @@ export function websiteTextDefault(field: WebsiteTextField, locale: string): str
   return field.english
 }
 
-export const validateWebsiteCopy = (page: unknown, copy: unknown): true | string => {
+export const validateWebsiteCopy = (page: unknown, copy: unknown, locale = 'en'): true | string => {
   const definition = websiteTextPage(page)
   if (!definition) return 'Choose a website page.'
   if (copy == null) return true
@@ -59,7 +59,11 @@ export const validateWebsiteCopy = (page: unknown, copy: unknown): true | string
     }
     if (value === '') continue
     try {
-      if (!isStructurallySame(parse(field.english), parse(value)).success) return `${field.label}: keep the original message placeholders.`
+      const parsed = parse(value)
+      const localizedReference = websiteTextDefault(field, definition.shared ? 'en' : locale)
+      const matchesLegacy = isStructurallySame(parse(field.english), parsed).success
+      const matchesLocalized = localizedReference !== field.english && isStructurallySame(parse(localizedReference), parsed).success
+      if (!matchesLegacy && !matchesLocalized) return `${field.label}: keep the original message placeholders.`
     } catch {
       return `${field.label}: invalid message formatting.`
     }

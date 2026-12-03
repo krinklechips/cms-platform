@@ -65,6 +65,17 @@ test('native Website Text preserves other locale drafts, old editorial records a
     const other=await payload.db.create({collection:'tenants',data:{name:'Other owner',slug:'other-text',enabledCollections:['pages']}})
     await assert.rejects(()=>payload.create({collection:'website-text' as never,locale:'en',user,overrideAccess:false,
       data:{tenant:other.id,page:'footer',copy:initial('en'),_status:'draft'} as never}))
+    const pricingCopy = { 'pricing.itemCount': '合计 {count} 项疗程' }
+    const pricingDraft = await payload.create({
+      collection: 'website-text', locale: 'cn', draft: true, user, overrideAccess: false,
+      data: { tenant: tenant.id, page: 'pricing', copy: pricingCopy, _status: 'draft' },
+    })
+    const pricingPublished = await payload.update({
+      collection: 'website-text', id: pricingDraft.id, locale: 'cn', publishSpecificLocale: 'cn',
+      user, overrideAccess: false,
+      data: { copy: pricingCopy, _status: 'published', _editorialRevision: pricingDraft._editorialRevision },
+    })
+    assert.deepEqual(pricingPublished.copy, pricingCopy)
     const shared = await payload.create({
       collection: 'website-text', locale: 'en', user, overrideAccess: false, draft: true,
       data: { tenant: tenant.id, page: 'site-settings', copy: { 'siteSettings.footerPhoneUrl': 'tel:+85569811338' }, _status: 'draft' },
