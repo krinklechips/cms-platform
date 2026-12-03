@@ -563,5 +563,10 @@ body:has(.cms-tenant-nav) {
     --gutter-h: 12px;
 
     .doc-controls { position: relative; }
+
+    @media (max-width: 767px) {
+      .doc-controls__meta { flex-wrap: wrap; gap: 4px 12px; }
+      .doc-controls__content { min-width: 0; }
+    }
   }
 }
