@@ -132,7 +132,7 @@ if (!Window) {
     output,
     output.exports,
   )
-  const { ImageUrlPreview } = output.exports
+  const { ImageUrlPreview, WebsiteTextImagePicker } = output.exports
   const hero = output.exports.HeroImageUrlPreview ?? ImageUrlPreview
   const section = output.exports.SectionImageUrlPreview ?? ImageUrlPreview
   const render = async (props = {}) =>
@@ -212,6 +212,43 @@ if (!Window) {
       assert.ok(container.querySelector('[role="alert"]'), 'Selection failure must be visible')
     }
     await act(() => listProps.onSelect({ collectionSlug: 'doctors', doc: media() }))
+    assert.deepEqual(writes, [])
+  })
+
+  test('controlled website image fields route defaults to the website and only write compatible same-tenant selections', async () => {
+    const { isWebsiteTextUrl } = await import('../src/lib/website-text-urls')
+    await renderSource(WebsiteTextImagePicker, 'copy-siteSettings-logo', {
+      value: '/brand/logo.png',
+      acceptUrl: (url: string) => isWebsiteTextUrl(url, ['https', 'relative'], true),
+      onChange: (next: string) => writes.push(next),
+    })
+    assert.equal(container.querySelector('img')?.getAttribute('src'), 'https://roomchang.com/brand/logo.png')
+    assert.deepEqual(writes, [])
+    await click('Select image')
+    assert.deepEqual(listArgs.filterOptions, {
+      media: { and: [{ tenant: { equals: 1 } }, { mimeType: { like: 'image/' } }] },
+    })
+    for (const doc of [
+      media({ tenant: 2, url: 'https://roomchang.com/brand/other.png' }),
+      media({ url: 'https://unapproved.example/photo.png' }),
+    ]) {
+      await act(() => listProps.onSelect({ collectionSlug: 'media', doc }))
+      assert.deepEqual(writes, [])
+      await click('Select image')
+    }
+    await act(() => listProps.onSelect({
+      collectionSlug: 'media', doc: media({ url: 'https://roomchang.com/brand/selected.png' }),
+    }))
+    assert.deepEqual(writes, ['https://roomchang.com/brand/selected.png'])
+  })
+
+  test('a previously opened media callback cannot select after its read permission is removed', async () => {
+    await render()
+    await click('Select image')
+    const staleSelect = listProps.onSelect
+    canRead = false
+    await render()
+    await act(() => staleSelect({ collectionSlug: 'media', doc: media() }))
     assert.deepEqual(writes, [])
   })
 

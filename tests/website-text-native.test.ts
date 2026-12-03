@@ -65,6 +65,44 @@ test('native Website Text preserves other locale drafts, old editorial records a
     const other=await payload.db.create({collection:'tenants',data:{name:'Other owner',slug:'other-text',enabledCollections:['pages']}})
     await assert.rejects(()=>payload.create({collection:'website-text' as never,locale:'en',user,overrideAccess:false,
       data:{tenant:other.id,page:'footer',copy:initial('en'),_status:'draft'} as never}))
+    const pricingCopy = { 'pricing.itemCount': '合计 {count} 项疗程' }
+    const pricingDraft = await payload.create({
+      collection: 'website-text', locale: 'cn', draft: true, user, overrideAccess: false,
+      data: { tenant: tenant.id, page: 'pricing', copy: pricingCopy, _status: 'draft' },
+    })
+    const pricingPublished = await payload.update({
+      collection: 'website-text', id: pricingDraft.id, locale: 'cn', publishSpecificLocale: 'cn',
+      user, overrideAccess: false,
+      data: { copy: pricingCopy, _status: 'published', _editorialRevision: pricingDraft._editorialRevision },
+    })
+    assert.deepEqual(pricingPublished.copy, pricingCopy)
+    const shared = await payload.create({
+      collection: 'website-text', locale: 'en', user, overrideAccess: false, draft: true,
+      data: { tenant: tenant.id, page: 'site-settings', copy: { 'siteSettings.footerPhoneUrl': 'tel:+85569811338' }, _status: 'draft' },
+    })
+    const readShared = (locale: typeof locales[number], draft: boolean) => payload.findByID({
+      collection: 'website-text', id: shared.id, locale, draft, fallbackLocale: false, user, overrideAccess: false,
+    })
+    const initialShared = await readShared('en', true)
+    const changeShared = async (locale: typeof locales[number], publishSpecificLocale?: typeof locales[number]) => payload.update({
+      collection: 'website-text', id: shared.id, locale, publishSpecificLocale, publishAllLocales: false,
+      user, overrideAccess: false, draft: publishSpecificLocale === undefined,
+      data: { _status: publishSpecificLocale ? 'published' : 'draft', _editorialRevision: (await readShared(locale, true))._editorialRevision,
+        copy: { 'siteSettings.footerPhoneUrl': 'tel:+85511222333' } },
+    })
+    const englishOnly = (error: unknown) => {
+      assert.match(JSON.stringify(error), /Switch to English/)
+      return true
+    }
+    await assert.rejects(() => changeShared('kh'), englishOnly)
+    await assert.rejects(() => changeShared('cn', 'cn'), englishOnly)
+    await assert.rejects(() => changeShared('kh', 'en'), /publication language must match|Switch to English/)
+    assert.deepEqual((await readShared('en', true)).copy, initialShared.copy)
+    await changeShared('en', 'en')
+    assert.deepEqual((await readShared('en', false)).copy, { 'siteSettings.footerPhoneUrl': 'tel:+85511222333' })
+    const chineseCopy = (await readShared('cn', false)).copy
+    assert.equal(chineseCopy !== null && typeof chineseCopy === 'object' &&
+      Object.hasOwn(chineseCopy, 'siteSettings.footerPhoneUrl'), false)
     const audit=await payload.find({collection:'editorial-audit',pagination:false,overrideAccess:true,where:{docCollection:{equals:'website-text'}}})
     assert.ok(audit.docs.some(e=>Array.isArray(e.changedFields)&&e.changedFields.includes('copy.footer.tagline')),'Plain-text child diffs must be auditable')
     assert.ok(audit.docs.some(e=>e.action==='draft')&&audit.docs.some(e=>e.action==='publish'))

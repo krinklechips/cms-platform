@@ -1545,7 +1545,7 @@ export interface Page {
   _status?: ('draft' | 'published') | null;
 }
 /**
- * Page introductions, shared navigation labels and footer text.
+ * Page text, shared navigation, footer, legal policies and site settings.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "website-text".
@@ -1576,7 +1576,19 @@ export interface WebsiteText {
     | 'contact'
     | 'branch-pages'
     | 'navigation'
-    | 'footer';
+    | 'footer'
+    | 'home'
+    | 'faq'
+    | 'price-comparison'
+    | 'interface'
+    | 'privacy-policy'
+    | 'terms-of-service'
+    | 'cookie-policy'
+    | 'disclaimer'
+    | 'booking-policy'
+    | 'consent'
+    | 'site-settings'
+    | 'warranty';
   copy?:
     | {
         [k: string]: unknown;

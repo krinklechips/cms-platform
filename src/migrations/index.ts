@@ -1,7 +1,4 @@
-import * as migration_20261202_140000_production_releases from './20261202_140000_production_releases';
 import * as migration_20260708_061931_initial from './20260708_061931_initial';
-import * as migration_20261120_110000_website_text from './20261120_110000_website_text';
-import * as migration_20261201_120000_meanpack_interface_copy from './20261201_120000_meanpack_interface_copy';
 import * as migration_20260708_071008_media_r2_prefix from './20260708_071008_media_r2_prefix';
 import * as migration_20260708_071914_modules_billing_branding from './20260708_071914_modules_billing_branding';
 import * as migration_20260708_073232_wave1_content from './20260708_073232_wave1_content';
@@ -29,6 +26,10 @@ import * as migration_20261102_063727_meanpack_website from './20261102_063727_m
 import * as migration_20261106_030000_home_services from './20261106_030000_home_services';
 import * as migration_20261108_030000_service_section_spacing from './20261108_030000_service_section_spacing';
 import * as migration_20261111_030000_nested_block_copies from './20261111_030000_nested_block_copies';
+import * as migration_20261120_110000_website_text from './20261120_110000_website_text';
+import * as migration_20261201_120000_meanpack_interface_copy from './20261201_120000_meanpack_interface_copy';
+import * as migration_20261202_140000_production_releases from './20261202_140000_production_releases';
+import * as migration_20261203_032014_roomchang_editing_pages from './20261203_032014_roomchang_editing_pages';
 
 export const migrations = [
   {
@@ -154,7 +155,7 @@ export const migrations = [
   {
     up: migration_20261102_063727_meanpack_website.up,
     down: migration_20261102_063727_meanpack_website.down,
-    name: '20261102_063727_meanpack_website'
+    name: '20261102_063727_meanpack_website',
   },
   {
     up: migration_20261106_030000_home_services.up,
@@ -185,5 +186,10 @@ export const migrations = [
     up: migration_20261202_140000_production_releases.up,
     down: migration_20261202_140000_production_releases.down,
     name: '20261202_140000_production_releases',
+  },
+  {
+    up: migration_20261203_032014_roomchang_editing_pages.up,
+    down: migration_20261203_032014_roomchang_editing_pages.down,
+    name: '20261203_032014_roomchang_editing_pages'
   },
 ];

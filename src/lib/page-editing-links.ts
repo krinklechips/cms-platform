@@ -1,0 +1,98 @@
+import type { NavigationGroup } from './navigation-state'
+import { isSharedWebsiteTextPage, websiteTextPage } from './website-text'
+
+const shortcutGroups = [
+  { label: 'Pricing Page', pages: [
+    { page: 'pricing', label: 'Pricing text' },
+    { page: 'warranty', label: 'Warranty' },
+  ] },
+  { label: 'Legal Pages', pages: [
+    { page: 'privacy-policy', label: 'Privacy Policy' },
+    { page: 'terms-of-service', label: 'Terms of Service' },
+    { page: 'cookie-policy', label: 'Cookie Policy' },
+    { page: 'disclaimer', label: 'Disclaimer' },
+    { page: 'booking-policy', label: 'Booking & Cancellation Policy' },
+  ] },
+  { label: 'Website Text', pages: [
+    { page: 'site-settings', label: 'Shared images and contact links' },
+    { page: 'consent', label: 'Cookie Consent Banner' },
+  ] },
+]
+
+const shortcutPages = new Set(shortcutGroups.flatMap(({ pages }) => pages.map(({ page }) => page)))
+const listPath = (adminRoute: string) => `${adminRoute.replace(/\/$/, '')}/collections/website-text`
+const supportedLocale = (locale: unknown) => locale === 'en' || locale === 'kh' || locale === 'cn' ? locale : undefined
+const editingLocale = (page: string, locale: unknown) => isSharedWebsiteTextPage(page) ? 'en' : supportedLocale(locale)
+
+export function getWebsiteTextListHref(page: string, adminRoute = '/admin', locale?: unknown): string {
+  const query = new URLSearchParams({ 'where[page][equals]': page, contentPage: page })
+  const language = editingLocale(page, locale)
+  if (language) query.set('locale', language)
+  return `${listPath(adminRoute)}?${query}`
+}
+
+export function getWebsiteTextRecordHref(page: string, id: string | number, adminRoute = '/admin', locale?: unknown): string {
+  const path = `${listPath(adminRoute)}/${encodeURIComponent(id)}`
+  const query = new URLSearchParams()
+  if (shortcutPages.has(page)) query.set('contentPage', page)
+  const language = editingLocale(page, locale)
+  if (language) query.set('locale', language)
+  return query.size ? `${path}?${query}` : path
+}
+
+type FormatWebsiteTextDocURLArgs = {
+  defaultURL: string
+  doc: Record<string, unknown>
+  req: {
+    headers: Pick<Headers, 'get'>
+    locale?: unknown
+    payload: { config: { routes: { admin: string } } }
+    query?: Record<string, unknown>
+    searchParams?: Pick<URLSearchParams, 'get'>
+  }
+  viewType?: string
+}
+
+function getReferrerLocale(headers: Pick<Headers, 'get'>, pathname: string) {
+  const referrer = headers.get('referer')
+  if (!referrer) return
+  try {
+    const url = new URL(referrer)
+    if (url.pathname === pathname) return supportedLocale(url.searchParams.get('locale'))
+  } catch {
+    // A malformed referrer carries no list context.
+  }
+}
+
+export function formatWebsiteTextDocURL({ defaultURL, doc, req, viewType }: FormatWebsiteTextDocURLArgs): string {
+  const page = websiteTextPage(doc.page)
+  if (viewType === 'trash' || !page || (typeof doc.id !== 'number' && typeof doc.id !== 'string')) return defaultURL
+  const adminRoute = req.payload.config.routes.admin
+  const locale = supportedLocale(req.query?.locale) ??
+    supportedLocale(req.searchParams?.get('locale')) ??
+    getReferrerLocale(req.headers, listPath(adminRoute)) ??
+    supportedLocale(req.locale)
+  return getWebsiteTextRecordHref(page.page, doc.id, adminRoute, locale)
+}
+
+export function withPageEditingLinks(groups: NavigationGroup[], adminRoute = '/admin', locale?: unknown): NavigationGroup[] {
+  // The collection item has already passed Payload's visibility and read checks.
+  const websiteTextGroup = groups.find(({ items }) => items.some(({ id }) => id === 'nav-website-text'))
+  if (!websiteTextGroup) return groups
+
+  const result = [...groups]
+  for (const shortcutGroup of shortcutGroups) {
+    const label = shortcutGroup.label === 'Website Text' ? websiteTextGroup.label : shortcutGroup.label
+    const index = result.findIndex((group) => group.label === label)
+    const shortcuts = shortcutGroup.pages.map(({ page, label }) => ({
+      id: `nav-website-text-${page}`, label, href: getWebsiteTextListHref(page, adminRoute, locale),
+    }))
+    if (index === -1) {
+      result.push({ label, items: shortcuts })
+    } else {
+      const items = result[index].items.filter(({ id }) => !shortcuts.some((shortcut) => shortcut.id === id))
+      result[index] = { label, items: [...items, ...shortcuts] }
+    }
+  }
+  return result
+}

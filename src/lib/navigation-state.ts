@@ -6,6 +6,10 @@ export type NavigationGroup = {
 export const isNavigationItemActive = (pathname: string, href: string, search = ''): boolean => {
   const target = new URL(href, 'https://cms.invalid')
   if (pathname !== target.pathname && !pathname.startsWith(`${target.pathname}/`)) return false
+  const searchParams = new URLSearchParams(search)
+  if (target.pathname.endsWith('/collections/website-text')) {
+    return target.searchParams.get('contentPage') === searchParams.get('contentPage')
+  }
   const statPage = target.searchParams.get('statPage')
-  return !statPage || new URLSearchParams(search).get('statPage') === statPage
+  return !statPage || searchParams.get('statPage') === statPage
 }

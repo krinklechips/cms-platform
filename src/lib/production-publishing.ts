@@ -6,6 +6,7 @@ import { lockEditorialDocument, canonicalEditorialID } from './editorial-lock'
 import { allowCMSBrowserWrite } from './cms-browser-security'
 import { getRoomchangPreviewPath } from './preview-routes'
 import { queueRoomchangProductionRefresh } from './production-revalidation'
+import { isSharedWebsiteTextPage, websiteTextPage, validateWebsiteCopy } from './website-text'
 
 type Doc = Record<string, unknown>
 type ID = string | number
@@ -36,14 +37,14 @@ async function roomchang(req: PayloadRequest) {
 }
 
 /** Keep only public content. Populated tenant metadata and concurrency tokens never enter a release. */
-function publicSnapshot(input: unknown, tenant: ID): unknown {
+function publicSnapshot(input: unknown, tenant: ID, publicCopyKeys?: ReadonlySet<string>): unknown {
   if (Array.isArray(input)) return input.map(value => publicSnapshot(value, tenant))
   if (input === null || typeof input !== 'object') return input
   const doc = object(input)
   if (doc.tenant != null && String(idOf(doc.tenant)) !== String(tenant)) return null
   const result: Doc = {}
   for (const [key, value] of Object.entries(doc)) {
-    if (key === '_editorialRevision' || /password|secret|token|salt|hash|actor|authorization|credential/i.test(key) || ['__proto__', 'constructor', 'prototype'].includes(key)) continue
+    if (key === '_editorialRevision' || (/password|secret|token|salt|hash|actor|authorization|credential/i.test(key) && !publicCopyKeys?.has(key)) || ['__proto__', 'constructor', 'prototype'].includes(key)) continue
     result[key] = key === 'tenant' ? tenant : publicSnapshot(value, tenant)
   }
   return result
@@ -119,7 +120,26 @@ export async function readPublishedSnapshots(req: PayloadRequest, tenant: ID, co
     const source = await req.payload.find({ collection, where: { and: [{ id: { equals: id } }, { tenant: { equals: tenant } }] },
       locale, fallbackLocale: false, depth: 1, draft: false, limit: 1, overrideAccess: false, req: cloneReq(req, null) })
     const doc = source.docs[0]
-    if (doc && object(doc)._status === 'published') snapshots[locale] = publicSnapshot(doc, tenant)
+    if (doc && object(doc)._status === 'published') {
+      const definition = collection === 'website-text' ? websiteTextPage(object(doc).page) : undefined
+      if (collection === 'website-text' && !definition) throw new APIError('Choose a valid page before publishing this saved sandbox text.', 409)
+      if (definition?.shared && locale !== 'en') continue
+      if (definition?.page === 'warranty' && !Object.hasOwn(object(object(doc).copy), 'warranty.terms')) {
+        throw new APIError('Enter the warranty terms or mark them unavailable before publishing.', 409)
+      }
+      if (definition) {
+        const valid = validateWebsiteCopy(definition.page, object(doc).copy, locale)
+        if (valid !== true) throw new APIError(`The saved sandbox text is invalid: ${valid}`, 409)
+      }
+      const snapshot = object(publicSnapshot(doc, tenant))
+      const copy = object(doc).copy
+      // Validated registry keys describe public copy, including portrait.credentials.
+      // Retain source ordering/nulls so unchanged records keep their revision hash.
+      if (definition && copy !== null && typeof copy === 'object' && !Array.isArray(copy)) {
+        snapshot.copy = publicSnapshot(copy, tenant, new Set(definition.fields.map(field => field.key)))
+      }
+      snapshots[locale] = snapshot
+    }
   }
   return snapshots
 }
@@ -131,7 +151,7 @@ export function requireProductionStaff(req: PayloadRequest, tenant: Awaited<Retu
   return String(actor.id)
 }
 
-export async function requirePublisher(req: PayloadRequest, tenant: Awaited<ReturnType<typeof roomchang>>, collection: CollectionSlug, id: ID) {
+async function publisherSource(req: PayloadRequest, tenant: Awaited<ReturnType<typeof roomchang>>, collection: CollectionSlug, id: ID) {
   const actorID = requireProductionStaff(req, tenant)
   if (!isCollectionEntitled(tenant.enabledCollections, collection)) throw new APIError('This section is not enabled for this workspace.', 403)
   const config = req.payload.collections[collection].config
@@ -141,7 +161,11 @@ export async function requirePublisher(req: PayloadRequest, tenant: Awaited<Retu
   // data-dependent update policies and record filters for the published intent.
   const allowed = await docAccessOperation({ id: Number(id), collection: { config }, data: { ...source, _status: 'published' }, req: cloneReq(req) })
   if (!allowed.update) throw new APIError('You do not have permission to publish this document.', 403)
-  return actorID
+  return { actorID, source }
+}
+
+export async function requirePublisher(req: PayloadRequest, tenant: Awaited<ReturnType<typeof roomchang>>, collection: CollectionSlug, id: ID) {
+  return (await publisherSource(req, tenant, collection, id)).actorID
 }
 
 function requireCMSWriteOrigin(req: PayloadRequest) {
@@ -201,12 +225,16 @@ const publishing: Endpoint['handler'] = async req => {
       if (await req.transactionID == null) throw new APIError('Production publishing requires transactions.', 503)
       await lockEditorialDocument(req, collection, id)
     }
-    const actorID = await requirePublisher(req, tenant, collection, id)
+    const { actorID, source } = await publisherSource(req, tenant, collection, id)
+    const cannotPublishReason = collection === 'website-text' && locale !== 'en' && isSharedWebsiteTextPage(object(source).page)
+      ? 'Switch to English to publish or remove this shared website record.' : null
+    if (req.method === 'POST' && cannotPublishReason) throw new APIError(cannotPublishReason, 403)
     const snapshots = await readPublishedSnapshots(req, tenant.id, collection, id)
     const existing = await readRelease(req, tenant.id, collection, id)
     const page = snapshots[locale] ? await getRoomchangPreviewPath(collection, object(snapshots[locale]), locale, cloneReq(req, null)) : null
     const previewUrl = page === null ? null : new URL(`/${locale}${page}`, process.env.DUMMY_SITE_URL || 'https://roomchang-sandbox.vercel.app').href
-    const current = { ...state(snapshots, existing, locale), previewUrl }
+    const current = { ...state(snapshots, existing, locale), previewUrl,
+      ...(cannotPublishReason ? { canPublish: false, cannotPublishReason } : {}) }
     if (req.method !== 'POST') return json(current)
     let body: Doc
     try { body = object(await req.json!()) } catch { throw new APIError('A JSON publishing action is required.', 400) }

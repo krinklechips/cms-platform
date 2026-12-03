@@ -15,8 +15,8 @@ const root = createRoot(container)
 after(async () => { await act(() => root.unmount()); window.happyDOM.abort() })
 
 let page: string | undefined, id: number | undefined, initializing=false, locale='en'
-let value: Record<string,string> = {}
-const writes: Record<string,string>[] = []
+let value: Record<string,unknown> = {}
+const writes: Record<string,unknown>[] = []
 const output: { WebsiteTextFields?: React.ComponentType<{path:string}> } = {}
 const source = new URL('../src/components/WebsiteTextFields.tsx',import.meta.url)
 const require = createRequire(source)
@@ -25,15 +25,25 @@ const ui = {
   useFormFields: () => page,
   useDocumentInfo: () => ({id}),
   useLocale: () => ({code:locale,label:locale}),
-  useField: () => ({value,setValue:(next:Record<string,string>) => {value=next;writes.push(next)},formInitializing:initializing}),
-  TextareaInput: ({path,label,value,onChange}: {path:string;label:string;value:string;onChange:React.ChangeEventHandler<HTMLTextAreaElement>}) =>
-    React.createElement('label',null,label,React.createElement('textarea',{id:path,value,onChange})),
+  useField: () => ({value,setValue:(next:Record<string,unknown>) => {value=next;writes.push(next)},formInitializing:initializing}),
+  TextareaInput: ({path,label,value,onChange,readOnly}: {path:string;label:string;value:string;onChange:React.ChangeEventHandler<HTMLTextAreaElement>;readOnly?:boolean}) =>
+    React.createElement('label',null,label,React.createElement('textarea',{id:path,value,onChange,readOnly})),
 }
-new Function('require','module','exports',compiled)((name:string) => name==='@payloadcms/ui'?ui:require(name),{exports:output},output)
+let warrantyProps: { value: unknown; onChange(value: unknown): void; readOnly?: boolean } | undefined
+const load = (name: string) => {
+  if (name === '@payloadcms/ui') return ui
+  if (name === './WarrantyTermsFields') return { WarrantyTermsFields: (props: typeof warrantyProps) => {
+    warrantyProps = props
+    return null
+  } }
+  if (name === './ImageUrlPreview') return { WebsiteTextImagePicker: () => null }
+  return require(name)
+}
+new Function('require','module','exports',compiled)(load,{exports:output},output)
 const render = () => act(() => root.render(React.createElement(output.WebsiteTextFields!,{path:'copy'})))
 const reset = async () => {
   await act(() => root.render(null))
-  page=undefined;id=undefined;initializing=false;locale='en';value={};writes.length=0
+  page=undefined;id=undefined;initializing=false;locale='en';value={};writes.length=0;warrantyProps=undefined
 }
 
 test('changing the unsaved page clears only that new form, not a saved record or locale switch',async () => {
@@ -61,4 +71,35 @@ test('initializing a new record never discards its loaded draft values',async ()
   initializing=false;await render()
   assert.equal(value['footer.tagline'],'Loaded initial text')
   assert.equal(writes.length,0)
+})
+
+test('shared fields show English defaults, an English editor link and read-only controls in other locales', async () => {
+  await reset()
+  id = 42
+  page = 'consent'
+  locale = 'kh'
+  await render()
+  const textarea = container.querySelector<HTMLTextAreaElement>('#copy-consent-title')
+  assert.ok(textarea)
+  assert.equal(textarea.readOnly, true)
+  assert.equal(textarea.value, 'Cookies & privacy')
+  assert.equal(container.querySelector('a')?.getAttribute('href'), '?contentPage=consent&locale=en')
+  assert.equal(writes.length, 0)
+  locale = 'en'
+  await render()
+  assert.equal(container.querySelector<HTMLTextAreaElement>('#copy-consent-title')?.readOnly, false)
+  assert.equal(writes.length, 0)
+})
+
+test('warranty control changes only its own field in an existing draft', async () => {
+  await reset()
+  id = 42
+  page = 'warranty'
+  value = { 'warrantyPage.heroTitle': 'Saved unrelated text' }
+  await render()
+  assert.ok(warrantyProps)
+  assert.equal(warrantyProps.value, undefined)
+  assert.equal(writes.length, 0)
+  await act(() => warrantyProps?.onChange(null))
+  assert.deepEqual(value, { 'warrantyPage.heroTitle': 'Saved unrelated text', 'warranty.terms': null })
 })

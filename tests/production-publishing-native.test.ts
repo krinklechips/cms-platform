@@ -89,6 +89,85 @@ test('native Roomchang production releases freeze reviewed preview content and i
       assert.equal(release.status, 200, await release.clone().text())
       assert.equal((await read('production-content/website-text'))[0].copy['facilities.hero.title'], khTitle)
     })
+    await t.test('inconsistent saved Website Text cannot freeze invalid page, unknown keys or incomplete warranty content', async () => {
+      const { readPublishedSnapshots } = await import('../src/lib/production-publishing')
+      for (const [page, copy, expected] of [
+        [null, {}, /valid page/],
+        ['warranty', null, /warranty terms/],
+        ['warranty', {}, /warranty terms/],
+        ['warranty', { 'warranty.terms': { injected: 'invalid' } }, /invalid/],
+        ['site-settings', { unknownSecret: 'private' }, /invalid/],
+      ] as const) {
+        const req = { context: {}, payload: { find: async () => ({ docs: [{ id: 1, tenant: tenant.id, page, copy, _status: 'published' }] }) } }
+        await assert.rejects(() => readPublishedSnapshots(req as never, tenant.id, 'website-text', 1), expected)
+      }
+    })
+    await t.test('Website Text snapshot retains source key order and null copy without manufacturing pending revisions', async () => {
+      const { readPublishedSnapshots } = await import('../src/lib/production-publishing')
+      const req = await createLocalReq({ user: editor, req: { headers: new Headers({ host: 'roomchang.serviettelab.com' }) } }, cms)
+      const copy = { 'pricing.hero.body': 'Original body', 'pricing.hero.heading': 'Original heading' }
+      const ordered = await cms.create({ collection: 'website-text', user: editor, overrideAccess: false, locale: 'en',
+        data: { tenant: tenant.id, page: 'pricing', copy, _status: 'published' } })
+      const frozen = await readPublishedSnapshots(req, tenant.id, 'website-text', ordered.id)
+      assert.deepEqual(Object.keys((frozen.en as { copy: object }).copy), Object.keys(copy))
+      const nullable = await cms.create({ collection: 'website-text', user: editor, overrideAccess: false, locale: 'en',
+        data: { tenant: tenant.id, page: 'faq', copy: null, _status: 'published' } })
+      const empty = await readPublishedSnapshots(req, tenant.id, 'website-text', nullable.id)
+      assert.equal((empty.en as { copy: unknown }).copy, null)
+    })
+    await t.test('production retains registered public Website Text credentials and strips editorial tokens', async () => {
+      const source = await cms.create({ collection: 'website-text', user: editor, overrideAccess: false, locale: 'en',
+        data: { tenant: tenant.id, page: 'director-message', copy: { 'directorMessage.portrait.credentials': 'Public clinical qualifications' }, _status: 'published' } })
+      const route = `production-publishing/website-text/${source.id}?locale=en`
+      const state = await (await invoke(route, { headers: cookieHeaders })).json()
+      const released = await invoke(route, { method: 'POST', headers: cookieHeaders,
+        body: JSON.stringify({ action: 'publish', expectedRevision: state.previewRevision }) })
+      assert.equal(released.status, 200, await released.clone().text())
+      const response = await invoke('production-content/website-text?locale=en&fallback-locale=none&where[page][equals]=director-message')
+      const result = (await response.json()).docs[0]
+      assert.equal(result.copy['directorMessage.portrait.credentials'], 'Public clinical qualifications')
+      assert.equal(JSON.stringify(result).includes('_editorialRevision'), false)
+    })
+    await t.test('shared website records can only save and promote from English, preserving every release and version on rejection', async () => {
+      const shared = await cms.create({ collection: 'website-text', user: editor, overrideAccess: false, locale: 'en',
+        data: { tenant: tenant.id, page: 'site-settings', copy: { 'siteSettings.socialSharingImage': '/og-default.jpg' }, _status: 'published' } })
+      const route = `production-publishing/website-text/${shared.id}`
+      const state = async (locale: string) => {
+        const response = await invoke(`${route}?locale=${locale}`, { headers: cookieHeaders })
+        assert.equal(response.status, 200, await response.clone().text())
+        return response.json()
+      }
+      const { readPublishedSnapshots } = await import('../src/lib/production-publishing')
+      const req = await createLocalReq({ user: editor, req: { headers: new Headers({ host: 'roomchang.serviettelab.com' }) } }, cms)
+      assert.deepEqual(Object.keys(await readPublishedSnapshots(req, tenant.id, 'website-text', shared.id)), ['en'], 'Bootstrap must not obtain non-English shared snapshots')
+      const english = await state('en')
+      assert.equal(english.canPublish, true)
+      assert.equal((await invoke(`${route}?locale=en`, { method: 'POST', headers: cookieHeaders,
+        body: JSON.stringify({ action: 'publish', expectedRevision: english.previewRevision }) })).status, 200)
+      const stores = async () => ({
+        source: await cms.db.findOne({ collection: 'website-text', locale: 'all', where: { id: { equals: shared.id } } }),
+        versions: await cms.db.findVersions({ collection: 'website-text', locale: 'all', pagination: false, sort: 'id', where: { parent: { equals: shared.id } } }),
+        releases: await cms.db.find({ collection: 'production-releases', pagination: false, sort: 'id' }),
+        events: await cms.db.find({ collection: 'production-release-events', pagination: false, sort: 'id' }),
+      })
+      const before = await stores()
+      for (const locale of ['kh', 'cn']) {
+        const denied = await state(locale)
+        assert.equal(denied.canPublish, false)
+        assert.match(denied.cannotPublishReason, /English/)
+        for (const action of ['publish', 'unpublish']) {
+          const response = await invoke(`${route}?locale=${locale}`, { method: 'POST', headers: cookieHeaders,
+            body: JSON.stringify({ action, expectedRevision: denied.previewRevision }) })
+          assert.equal(response.status, 403, await response.clone().text())
+          assert.match(await response.text(), /English/)
+        }
+        const opened = await cms.findByID({ collection: 'website-text', id: shared.id, draft: true, locale: 'en', user: editor, overrideAccess: false })
+        const response = await invoke(`website-text/${shared.id}?locale=${locale}&publishSpecificLocale=en`, { method: 'PATCH', headers: cookieHeaders,
+          body: JSON.stringify({ copy: { 'siteSettings.socialSharingImage': '/changed.jpg' }, _status: 'published', _editorialRevision: opened._editorialRevision }) })
+        assert.ok(response.status >= 400, await response.clone().text())
+      }
+      assert.deepEqual(await stores(), before, 'Rejected writes must preserve editorial, history and production stores')
+    })
     await t.test('draft and preview publication do not create a production release', async () => {
       assert.deepEqual((await publicDocs()).docs, [])
       assert.equal((await status()).canPublish, false)

@@ -6,7 +6,7 @@ import { formatAdminURL } from 'payload/shared'
 import { publishingState } from '../lib/publishing-state'
 import { useRoomchangWorkspace } from '../lib/roomchang-workspace'
 
-type ReleaseStatus = { previewRevision: string | null; productionRevision?: string | null; canPublish: boolean; productionPublished: boolean; releasedAt?: string | null }
+type ReleaseStatus = { previewRevision: string | null; productionRevision?: string | null; canPublish: boolean; productionPublished: boolean; releasedAt?: string | null; cannotPublishReason?: string }
 type ReleaseState = ReleaseStatus & { endpoint: string }
 type PublishIntent = { endpoint: string; documentID: string; locale: string; revision: string; label: string; modalSlug: string }
 
@@ -22,7 +22,8 @@ async function readReleaseStatus(response: Response, fallback: string): Promise<
     throw new Error(fallback)
   }
   if (typeof result?.canPublish !== 'boolean' || typeof result.productionPublished !== 'boolean'
-    || (result.previewRevision !== null && typeof result.previewRevision !== 'string')) throw new Error(fallback)
+    || (result.previewRevision !== null && typeof result.previewRevision !== 'string')
+    || (result.cannotPublishReason !== undefined && (typeof result.cannotPublishReason !== 'string' || result.cannotPublishReason.length > 200))) throw new Error(fallback)
   return result
 }
 
@@ -97,7 +98,7 @@ const ScopedProductionPublishButton = () => {
     if (!alive.current || !current.enabled || current.modified || current.processing || current.busy || current.uploading) return
     if (action === 'publish' && (!intent || currentIntent.current !== intent || intent.endpoint !== current.endpoint
       || intent.documentID !== String(info.id) || intent.locale !== String(locale.code))) return
-    if (action === 'unpublish' && !state) return
+    if (state?.cannotPublishReason || (action === 'unpublish' && !state)) return
     const target = intent?.endpoint ?? endpoint
     const expectedRevision = intent?.revision ?? state?.previewRevision
     currentIntent.current = null
@@ -119,6 +120,7 @@ const ScopedProductionPublishButton = () => {
     : modified ? 'Publish your changes to sandbox before publishing to production.'
       : info.uploadStatus === 'uploading' ? 'Wait for the upload to finish.'
         : !state ? error || 'Checking production status.'
+        : state.cannotPublishReason ? state.cannotPublishReason
         : !state.canPublish || !state.previewRevision ? 'Publish this language to sandbox first.'
           : alreadyLive ? 'The saved sandbox is already live. Publish your draft changes to sandbox first.' : ''
   const disabled = Boolean(reason)
@@ -149,7 +151,7 @@ const ScopedProductionPublishButton = () => {
       extraButtonProps={{ 'aria-describedby': descriptionID }} onClick={openConfirmation}
       enableSubMenu={!busy && !processing}
       SubMenuPopupContent={state?.productionPublished ? ({ close }) => <PopupList.ButtonGroup>
-        <PopupList.Button disabled={busy || modified || processing || info.uploadStatus === 'uploading'} onClick={() => { close(); void publish('unpublish') }}>Unpublish from production</PopupList.Button>
+        <PopupList.Button disabled={busy || modified || processing || info.uploadStatus === 'uploading' || Boolean(state?.cannotPublishReason)} onClick={() => { close(); void publish('unpublish') }}>Unpublish from production</PopupList.Button>
       </PopupList.ButtonGroup> : undefined}
     >Publish to production</Button>
     <span role="status" className="cms-production-badge cms-publish-progress">

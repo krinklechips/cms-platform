@@ -11,7 +11,7 @@ test('native production confirmation captures sandbox revision and rejects chang
   const source = new URL('../src/components/ProductionPublishButton.tsx', import.meta.url)
   const { Window } = await import('happy-dom')
   const window = new Window({ url: 'https://roomchang.serviettelab.com/admin/collections/services/7' })
-  let modified = false; let permission = true; let processing = false; let uploading = false; let id = 7; let locale = 'kh'; let lastUpdateTime = 1; let unpublishedVersionCount = 0
+  let modified = false; let permission = true; let processing = false; let uploading = false; let id = 7; let locale = 'kh'; let lastUpdateTime = 1; let unpublishedVersionCount = 0; let cannotPublishReason: string | undefined
   let revision = 'reviewed-sandbox-revision'; let productionRevision: string | null = null; let responseStatus = 200
   let statusResponse: Response | undefined
   let postWait: Promise<void> | undefined
@@ -27,7 +27,7 @@ test('native production confirmation captures sandbox revision and rejects chang
         if (responseStatus !== 200) return Response.json({ errors: [{ message: 'Sandbox changed since it was reviewed. Review the latest sandbox and retry.' }] }, { status: responseStatus })
         const body = JSON.parse(String(init.body)); productionRevision = body.action === 'publish' ? body.expectedRevision : null
       }
-      return Response.json({ locale, previewRevision: revision, canPublish: true, productionPublished: productionRevision !== null,
+      return Response.json({ locale, previewRevision: revision, canPublish: !cannotPublishReason, cannotPublishReason, productionPublished: productionRevision !== null,
         productionRevision, previewUrl: 'https://roomchang-sandbox.vercel.app/kh/services/implants' })
     } }
   const original = new Map(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]))
@@ -164,6 +164,15 @@ test('native production confirmation captures sandbox revision and rejects chang
     revision = 'new-sandbox-revision'; lastUpdateTime++; await render()
     assert.equal(status(), 'Earlier version published')
     assert.equal(button().disabled, false)
+    cannotPublishReason = 'Switch to English to publish or remove this shared website record.'
+    lastUpdateTime++; await render()
+    assert.equal(button().disabled, true)
+    assert.match(container.querySelector('.cms-sr-only')?.textContent ?? '', /English/)
+    assert.equal(button('Unpublish from production').disabled, true, 'Shared non-English records cannot be removed through the menu')
+    const beforeDeniedClick = posts().length
+    await act(async () => button('Unpublish from production').click())
+    assert.equal(posts().length, beforeDeniedClick)
+    cannotPublishReason = undefined; lastUpdateTime++; await render()
     processing = true; await render(); assert.equal(button().disabled, true)
     processing = false; permission = false; await render(); assert.equal(container.querySelectorAll('button').length, 0)
     permission = true; window.happyDOM.setURL('https://meanpack.serviettelab.com/admin/collections/services/8'); await render()
