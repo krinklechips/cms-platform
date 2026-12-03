@@ -100,7 +100,8 @@ test('isolated PostgreSQL release migration preserves all tables and native prev
         { slug: 'tenants', fields: [{ name: 'name', type: 'text' }, { name: 'slug', type: 'text' }, { name: 'enabledCollections', type: 'json' },
           { name: 'domains', type: 'array', fields: [{ name: 'domain', type: 'text' }] }] },
         withEditorialConcurrency(withDrafts({ slug: 'pages', access: { read: () => true, update: ({ req }) => Boolean(req.user) },
-          fields: [{ name: 'tenant', type: 'relationship', relationTo: 'tenants' }, { name: 'title', type: 'text', localized: true }] })),
+          fields: [{ name: 'tenant', type: 'relationship', relationTo: 'tenants' }, { name: 'title', type: 'text', localized: true },
+            { name: 'slug', type: 'text', localized: true }] })),
         ProductionReleases, ProductionReleaseEvents,
       ],
     }) })
@@ -134,6 +135,47 @@ test('isolated PostgreSQL release migration preserves all tables and native prev
     assert.equal((await payload.count({ collection: 'production-releases' })).totalDocs, 0)
     const fresh = await (await invoke()).json()
     assert.equal((await invoke('POST', { action: 'publish', expectedRevision: fresh.previewRevision })).status, 200)
+
+    await t.test('public slug lookup skips unrelated release payloads while preserving locale fallback and tenant scope', async t => {
+      const otherTenant = await payload.create({ collection: 'tenants', data: { name: 'Other fixture', slug: 'another-fixture' } as never })
+      const release = (id: number, en: Record<string, unknown>, kh: Record<string, unknown>, locales = ['en', 'kh'], owner = tenant.id) =>
+        db.query('INSERT INTO production_releases (tenant_id, doc_collection, document_i_d, snapshots, locales, revisions, released_at) VALUES ($1,$2,$3,$4,$5,$6,now())',
+          [owner, 'pages', String(id), JSON.stringify({ en: { id, ...en }, kh: { id, ...kh } }), JSON.stringify(locales), '{}'])
+      await Promise.all([
+        release(700, { slug: 'english-path', title: 'Shared title' }, { slug: 'fixture-slug', title: null }),
+        release(701, { slug: 'fixture-slug', title: 'Fallback path' }, { slug: null, title: 'Khmer copy' }),
+        release(702, { slug: 'fixture-slug' }, { slug: 'fixture-slug' }, ['en']),
+        release(703, { slug: 'fixture-slug' }, { slug: 'fixture-slug' }, ['en', 'kh'], otherTenant.id),
+        release(704, { slug: 'other-path' }, { slug: [{ id: 'fixture-slug' }], title: 'Legacy shape' }),
+        ...Array.from({ length: 14 }, (_, i) => release(710 + i,
+          { slug: `different-${i}`, body: 'fixture body '.repeat(700) },
+          { slug: `different-${i}`, body: 'fixture body '.repeat(700) })),
+      ])
+      let fullCollectionReads = 0
+      const originalFind = payload.find.bind(payload)
+      t.mock.method(payload, 'find', (...args: Parameters<typeof payload.find>) => {
+        if (args[0].collection === 'production-releases') fullCollectionReads++
+        return originalFind(...args)
+      })
+      const lookup = async (fallbackLocale: 'en' | 'none') => {
+        const query = new URLSearchParams({ locale: 'kh', 'fallback-locale': fallbackLocale,
+          'where[slug][equals]': 'fixture-slug', sort: 'id', limit: '2' })
+        const response = await handleEndpoints({ config: payload.config, payloadInstanceCacheKey: key,
+          request: new Request(`https://roomchang.serviettelab.com/api/production-content/pages?${query}`, { headers: { host: 'roomchang.serviettelab.com' } }) })
+        assert.equal(response.status, 200)
+        return response.json()
+      }
+      const withFallback = await lookup('en')
+      assert.equal(withFallback.totalDocs, 3)
+      assert.equal(withFallback.nextPage, 2)
+      assert.deepEqual(withFallback.docs.map(({ id, title }: { id: number; title: string }) => [id, title]),
+        [[700, 'Shared title'], [701, 'Khmer copy']])
+      const withoutFallback = await lookup('none')
+      assert.equal(withoutFallback.totalDocs, 2)
+      assert.deepEqual(withoutFallback.docs.map(({ id, title }: { id: number; title: string | null }) => [id, title]),
+        [[700, null], [704, 'Legacy shape']])
+      assert.equal(fullCollectionReads, 0, 'A PostgreSQL slug lookup must not load every release in the collection')
+    })
   } finally {
     if (cms) {
       const db = (cms.db as unknown as PostgresAdapter).pool
