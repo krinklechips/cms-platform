@@ -9,6 +9,7 @@ import { getTenantByHost, normalizeHost, type TenantBranding } from '@/lib/get-t
 import { TenantNavigation, type TenantNavigationGroup } from './TenantNavigation'
 import { PlatformBackLink } from './PlatformBackLink'
 import { withStatPageLinks } from '@/lib/stat-pages'
+import { withPageEditingLinks } from '@/lib/page-editing-links'
 import { isCollectionEntitled } from '@/lib/content-collections'
 import { getMeanpackWorkspace, hasWorkspaceMembership, meanpackNavigation } from '@/lib/meanpack-workspace'
 
@@ -109,6 +110,7 @@ export const PlatformNav: React.FC<NavServerProps> = async (props) => {
   const isSuperAdmin = Boolean(props.user?.roles?.includes('super-admin'))
   const tenantNav = async (visibleCollections: string[], tenant?: TenantBranding | null) => {
     if (!props.payload || !props.i18n || !props.permissions) return <DefaultNav {...props} />
+    const adminRoute = props.payload.config.routes.admin
     // Use the same visibility AND read-permission filtering as DefaultNav.
     const scopedCollections = visibleCollections.filter(slug => slug !== 'meanpack-websites' || tenant?.slug === 'meanpack')
     const groups = groupNavItems([
@@ -119,15 +121,16 @@ export const PlatformNav: React.FC<NavServerProps> = async (props) => {
       label: group.label,
       items: group.entities.map((entity) => ({
         label: getTranslation(entity.label, props.i18n),
-        href: `${props.payload!.config.routes.admin}/${entity.type}/${entity.slug}`,
+        href: `${adminRoute}/${entity.type}/${entity.slug}`,
         id: `nav-${entity.slug}`,
       })),
     }))
     const workspace = getMeanpackWorkspace(tenant?.slug)
     const website = workspace && tenant && visibleCollections.includes('meanpack-websites')
       ? await readMeanpackWebsite(props.payload, tenant, props.user as TypedUser) : null
-    return <TenantNavigation groups={workspace ? meanpackNavigation(navigation, website?.id, props.payload.config.routes.admin)
-      : withStatPageLinks(navigation, props.payload.config.routes.admin)}
+    const tenantGroups = workspace ? meanpackNavigation(navigation, website?.id, adminRoute)
+      : withPageEditingLinks(withStatPageLinks(navigation, adminRoute), adminRoute, props.locale?.code)
+    return <TenantNavigation groups={tenantGroups}
       environment={workspace ? { label: workspace.environmentLabel, description: workspace.environmentDescription } : undefined}
       footer={<PlatformBackLink payload={props.payload} user={props.user} />} />
   }
