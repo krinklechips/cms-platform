@@ -148,6 +148,12 @@ body:has(.cms-tenant-nav) {
     z-index: calc(var(--z-nav) + 1);
     background: var(--theme-bg);
 
+    .cms-platform-identity {
+      color: var(--theme-text);
+      font-size: 16px;
+      font-weight: 650;
+      text-decoration: none;
+    }
     .tenant-identity { min-width: 0; margin: 0; padding: 0; border: 0; }
     .tenant-identity > a { display: flex; align-items: center; height: 48px; }
     .tenant-identity__wordmark, .tenant-identity__logo { width: 144px; height: 56px; }
@@ -213,6 +219,12 @@ body:has(.cms-tenant-nav) {
     margin: 0 0 12px;
     font-weight: 600;
   }
+  .cms-platform-nav-links {
+    display: grid;
+    gap: 4px;
+
+    .nav__link { padding: 10px 12px; font-weight: 600; }
+  }
   .cms-nav-group {
     margin: 0 0 6px;
     > summary {
@@ -276,6 +288,57 @@ body:has(.cms-tenant-nav) {
     .app-header__step-nav-wrapper { position: absolute; inset-inline: 16px; top: 64px; width: auto; height: 40px; align-items: center; }
     .app-header__localizer.localizer { top: 32px; inset-inline-end: 48px; display: flex; }
     .app-header .localizer-button__label { display: none; }
+  }
+}
+
+.cms-platform-dashboard {
+  padding-block: clamp(20px, 3vw, 40px);
+
+  &__header {
+    margin-bottom: 24px;
+    :is(h1, h2) { margin: 0 0 6px; }
+    p { margin: 0; color: var(--theme-elevation-650); }
+  }
+
+  &__tenants {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    gap: 16px;
+  }
+}
+
+.cms-platform-tenant {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--theme-elevation-150);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+
+  :is(h2, h3) { margin: 0 0 16px; font-size: 18px; }
+  :is(h2, h3) a { color: var(--theme-text); text-underline-offset: 3px; }
+  dl { display: grid; gap: 12px; margin: 0 0 20px; }
+  dt { font-weight: 600; }
+  dd { margin: 0; color: var(--theme-elevation-700); }
+
+  &__actions {
+    margin-top: auto;
+    padding-top: 14px;
+    border-top: 1px solid var(--theme-elevation-150);
+
+    select {
+      min-height: 36px;
+      max-width: 100%;
+      padding: 4px 8px;
+      border: 1px solid var(--theme-elevation-300);
+      border-radius: 4px;
+      background: var(--theme-input-bg, var(--theme-elevation-0));
+      color: var(--theme-text);
+      font: inherit;
+    }
+
+    span { color: var(--theme-elevation-650); }
   }
 }
 

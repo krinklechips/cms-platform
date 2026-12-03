@@ -4,57 +4,14 @@ import { Gutter } from '@payloadcms/ui'
 import type { Payload } from 'payload'
 import { OpenTenantContent } from './OpenTenantContent'
 
-/**
- * Serviette Labs HQ — the platform-owner cockpit.
- *
- * Rendered via admin.components.beforeDashboard, the slot verified to support
- * an async RSC receiving `payload` + `user` as serverProps inside the
- * auth-protected Dashboard (unlike graphics.Logo, which white-screened).
- * Renders ONLY for super-admins; tenant users see nothing extra.
- */
-
 type Props = {
   payload?: Payload
   user?: { roles?: string[] } | null
-  /** When the admin is opened on a tenant's own domain, scope the cockpit to
-   *  that tenant — other tenants must not appear there (Enoch, 2026-08-18). */
   hostTenant?: { id: number | string; name: string } | null
 }
 
 const fmtUSD = (n: number) =>
   n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
-
-const S: Record<string, React.CSSProperties> = {
-  wrap: {
-    border: '1px solid var(--theme-elevation-150)',
-    borderRadius: 8,
-    padding: '20px 24px',
-    marginBottom: 28,
-    background: 'var(--theme-elevation-50)',
-  },
-  h2: { margin: '0 0 4px', fontSize: 18, fontWeight: 650 },
-  sub: { margin: '0 0 16px', fontSize: 13, color: 'var(--theme-elevation-500)' },
-  table: { width: '100%', borderCollapse: 'collapse', fontSize: 13 },
-  th: {
-    textAlign: 'left' as const,
-    padding: '6px 10px',
-    borderBottom: '1px solid var(--theme-elevation-150)',
-    color: 'var(--theme-elevation-500)',
-    fontWeight: 500,
-  },
-  td: { padding: '8px 10px', borderBottom: '1px solid var(--theme-elevation-100)', verticalAlign: 'top' as const },
-  badge: {
-    display: 'inline-block',
-    padding: '1px 8px',
-    borderRadius: 10,
-    fontSize: 11,
-    background: 'var(--theme-elevation-100)',
-    marginRight: 4,
-    marginBottom: 2,
-  },
-  totals: { marginTop: 12, fontSize: 13, color: 'var(--theme-elevation-600)' },
-  link: { color: 'inherit' },
-}
 
 export const PlatformDashboard: React.FC<Props> = async ({ payload, user, hostTenant }) => {
   if (!payload || !user?.roles?.includes('super-admin')) return null
@@ -80,7 +37,6 @@ export const PlatformDashboard: React.FC<Props> = async ({ payload, user, hostTe
       const tenant = t as {
         id: number | string
         name: string
-        slug: string
         domains?: { domain: string }[]
         subscriptions?: { module?: number | string | { id: number | string }; monthlyPrice?: number | null; active?: boolean | null }[]
         enabledCollections?: unknown
@@ -102,7 +58,6 @@ export const PlatformDashboard: React.FC<Props> = async ({ payload, user, hostTe
       return {
         id: tenant.id,
         name: tenant.name,
-        slug: tenant.slug,
         domains: (tenant.domains ?? []).map((d) => d.domain),
         enabledCollections: Array.isArray(tenant.enabledCollections)
           ? (tenant.enabledCollections as string[])
@@ -114,90 +69,67 @@ export const PlatformDashboard: React.FC<Props> = async ({ payload, user, hostTe
         paid: byStatus('paid'),
       }
     })
-  } catch (e) {
-    // Data failures must not take down the rest of the dashboard.
+  } catch {
     return (
       <Gutter>
-        <div style={S.wrap}>
-          <h2 style={S.h2}>Serviette Labs — HQ</h2>
-          <p style={S.sub}>Cockpit failed to load: {(e as Error).message}</p>
-        </div>
+        <section className="cms-platform-dashboard">
+          <h1>Overview</h1>
+          <p role="status">Tenant information couldn’t load. Refresh the page to try again.</p>
+        </section>
       </Gutter>
     )
   }
 
-  const totalMRR = rows.reduce((sum, r) => sum + r.mrr, 0)
-  const anyPrices = totalMRR > 0
+  const totalMRR = rows.reduce((sum, row) => sum + row.mrr, 0)
+  const DashboardHeading = hostTenant ? 'h2' : 'h1'
+  const TenantHeading = hostTenant ? 'h3' : 'h2'
 
   return (
     <Gutter>
-      <div style={S.wrap}>
-        <h2 style={S.h2}>{hostTenant ? `${hostTenant.name} — workspace` : 'Serviette Labs — HQ'}</h2>
-        <p style={S.sub}>
-          {hostTenant ? (
-            <>
-              tenant workspace (this domain) · full platform view at{' '}
-              <a href="https://serviettelab.com/admin" style={S.link}>
-                serviettelab.com/admin
-              </a>
-            </>
-          ) : (
-            <>
-              {rows.length} tenant{rows.length === 1 ? '' : 's'}
-              {anyPrices ? ` · ${fmtUSD(totalMRR)}/mo subscribed` : ' · module prices not set yet'} · platform view
-            </>
-          )}
-        </p>
-        <table style={S.table}>
-          <thead>
-            <tr>
-              <th style={S.th}>Tenant</th>
-              <th style={S.th}>Domains</th>
-              <th style={S.th}>Modules</th>
-              {anyPrices && <th style={S.th}>MRR</th>}
-              <th style={S.th}>Invoices (draft / sent / paid)</th>
-              <th style={S.th}>Content</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={String(r.id)}>
-                <td style={S.td}>
-                  <Link href={`/admin/collections/tenants/${r.id}`} prefetch={false} style={S.link}>
-                    <strong>{r.name}</strong>
-                  </Link>
-                  <div style={{ color: 'var(--theme-elevation-450)', fontSize: 11 }}>{r.slug}</div>
-                </td>
-                <td style={S.td}>{r.domains.length ? r.domains.join(', ') : '—'}</td>
-                <td style={S.td}>
-                  {r.moduleNames.length ? (
-                    r.moduleNames.map((m, i) => (
-                      <span key={i} style={S.badge}>
-                        {m}
-                      </span>
-                    ))
-                  ) : (
-                    '—'
-                  )}
-                </td>
-                {anyPrices && <td style={S.td}>{fmtUSD(r.mrr)}</td>}
-                <td style={S.td}>
-                  {r.draft} / {r.sent} / {r.paid}
-                </td>
-                <td style={S.td}>
-                  <OpenTenantContent tenantId={r.id} collections={r.enabledCollections} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <div style={S.totals}>
-          Manage: <Link href="/admin/collections/tenants" prefetch={false} style={S.link}>Tenants</Link> ·{' '}
-          <Link href="/admin/collections/modules" prefetch={false} style={S.link}>Modules</Link> ·{' '}
-          <Link href="/admin/collections/invoices" prefetch={false} style={S.link}>Invoices</Link> ·{' '}
-          <Link href="/admin/collections/users" prefetch={false} style={S.link}>Users</Link>
+      <section className="cms-platform-dashboard" aria-labelledby="cms-platform-title">
+        <header className="cms-platform-dashboard__header">
+          <DashboardHeading id="cms-platform-title">{hostTenant ? `${hostTenant.name} workspace` : 'Overview'}</DashboardHeading>
+          <p>
+            {hostTenant ? <a href="https://serviettelab.com/admin">All tenants</a> : (
+              <>
+                {rows.length === 1 ? '1 tenant' : `${rows.length} tenants`}
+                {totalMRR > 0 && ` · ${fmtUSD(totalMRR)}/mo in subscriptions`}
+              </>
+            )}
+          </p>
+        </header>
+
+        {rows.length === 0 && <p>No tenants to display.</p>}
+        <div className="cms-platform-dashboard__tenants">
+          {rows.map((tenant) => (
+            <article key={tenant.id} className="cms-platform-tenant">
+              <TenantHeading>
+                <Link href={`/admin/collections/tenants/${tenant.id}`} prefetch={false}>{tenant.name}</Link>
+              </TenantHeading>
+              <dl>
+                <div>
+                  <dt>Domains</dt>
+                  <dd>{tenant.domains.length ? tenant.domains.join(', ') : 'No domains configured'}</dd>
+                </div>
+                <div>
+                  <dt>Modules</dt>
+                  <dd>{tenant.moduleNames.length ? tenant.moduleNames.join(', ') : 'No active modules'}</dd>
+                </div>
+                <div>
+                  <dt>Invoices</dt>
+                  <dd>{tenant.draft || tenant.sent || tenant.paid
+                    ? `${tenant.draft} draft · ${tenant.sent} sent · ${tenant.paid} paid`
+                    : 'No invoices'}</dd>
+                </div>
+                {totalMRR > 0 && <div><dt>Monthly subscription</dt><dd>{fmtUSD(tenant.mrr)}</dd></div>}
+              </dl>
+              <div className="cms-platform-tenant__actions">
+                <OpenTenantContent tenantId={tenant.id} tenantName={tenant.name} collections={tenant.enabledCollections} />
+              </div>
+            </article>
+          ))}
         </div>
-      </div>
+      </section>
     </Gutter>
   )
 }
