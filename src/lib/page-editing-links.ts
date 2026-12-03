@@ -96,3 +96,16 @@ export function withPageEditingLinks(groups: NavigationGroup[], adminRoute = '/a
   }
   return result
 }
+
+/** Roomchang gets a single entry point while native collection URLs remain available. */
+export function withRoomchangPricingEditor(groups: NavigationGroup[], adminRoute = '/admin', locale?: unknown): NavigationGroup[] {
+  const sources = ['nav-pricing-categories', 'nav-pricing-items', 'nav-website-text-pricing']
+  const language = supportedLocale(locale)
+  return groups.map(group => {
+    if (group.label !== 'Pricing Page' || !sources.every(id => group.items.some(item => item.id === id))) return group
+    return { ...group, items: [
+      { id: 'nav-roomchang-pricing', label: 'Pricing editor', href: `${adminRoute.replace(/\/$/, '')}/pricing${language ? `?locale=${language}` : ''}` },
+      ...group.items.filter(item => !sources.includes(item.id)),
+    ] }
+  })
+}

@@ -7,6 +7,7 @@ import { observePreviewToolbarLayout } from '../lib/preview-toolbar-layout'
 import { TranslationStatus } from './TranslationStatus'
 import { useRoomchangWorkspace } from '../lib/roomchang-workspace'
 import { RoomchangPreviewControl } from './RoomchangPreviewControl'
+import { usePricingEditorModified } from './PricingEditorContext'
 
 export const PublishingStatus = () => {
   const roomchang = useRoomchangWorkspace()
@@ -14,6 +15,7 @@ export const PublishingStatus = () => {
   const { drawerSlug } = useDocumentDrawerContext()
   const { breakpoints: { m: mobile } } = useWindowInfo()
   const modified = useFormModified()
+  usePricingEditorModified(modified)
   const processing = useFormProcessing()
   const { isLivePreviewEnabled, isLivePreviewing, previewWindowType, setIsLivePreviewing, setPreviewWindowType, url } = useLivePreviewContext()
   const initializedEditor = useRef<string | null>(null)
