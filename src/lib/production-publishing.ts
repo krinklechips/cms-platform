@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import { APIError, commitTransaction, docAccessOperation, initTransaction, killTransaction, type CollectionSlug, type Endpoint, type Field, type PayloadRequest, type Where } from 'payload'
 import { CONTENT_COLLECTION_SLUGS, isCollectionEntitled } from './content-collections'
 import { getHostTenant } from './host-scope'
@@ -275,6 +276,36 @@ function fallbackLocalized(fields: Field[], target: Doc, english: Doc, req: Payl
   }
   return result
 }
+type ContentRelease = { snapshots: unknown; locales: unknown }
+
+async function readContentReleases(req: PayloadRequest, tenant: ID, collection: CollectionSlug, locale: Locale | 'all'): Promise<ContentRelease[]> {
+  const slug = req.searchParams?.get('where[slug][equals]')
+  if (req.payload.db.name === 'postgres' && locale !== 'all' && slug != null && !slug.includes('\0') && (await req.transactionID) == null) {
+    const { pool } = req.payload.db as unknown as PostgresAdapter
+    // A string slug already in this locale survives fallback unchanged. Keep
+    // missing and older non-string values for the existing JS filter to resolve.
+    const { rows } = await pool.query<ContentRelease>(`
+      SELECT snapshots, locales
+      FROM production_releases
+      WHERE tenant_id = $1 AND doc_collection = $2 AND locales @> jsonb_build_array($3::text)
+        AND (jsonb_typeof(snapshots -> $3::text -> 'slug') IS DISTINCT FROM 'string'
+          OR (snapshots -> $3::text ->> 'slug') COLLATE "C" = $4)
+    `, [tenant, collection, locale, slug])
+    return rows
+  }
+
+  // Keep the generic reader for lists, all locales, and other adapters.
+  const records: ContentRelease[] = []
+  let releasePage = 1
+  for (;;) {
+    const result = await req.payload.find({ collection: 'production-releases', where: releaseWhere(tenant, collection), limit: 1000, page: releasePage,
+      depth: 0, overrideAccess: true, req: cloneReq(req) })
+    records.push(...result.docs)
+    if (!result.hasNextPage) return records
+    releasePage++
+  }
+}
+
 const content: Endpoint['handler'] = async req => {
   const collection = collectionOf(req)
   const locale = localeOf(req, true)
@@ -290,18 +321,8 @@ const content: Endpoint['handler'] = async req => {
   const limit = integer('limit', 10, 1000)
   const page = integer('page', 1, 1000000)
   const schema = req.payload.collections[collection].config.fields
-  // Paginate the store internally, then filter frozen public fields. Never resolve editorial relations here.
-  const records: Awaited<ReturnType<typeof readRelease>>[] = []
-  let releasePage = 1
-  for (;;) {
-    const result = await req.payload.find({ collection: 'production-releases', where: releaseWhere(tenant.id, collection), limit: 1000, page: releasePage,
-      depth: 0, overrideAccess: true, req: cloneReq(req) })
-    records.push(...result.docs)
-    if (!result.hasNextPage) break
-    releasePage++
-  }
+  const records = await readContentReleases(req, tenant.id, collection, locale)
   let docs = records.flatMap(record => {
-    if (!record) return []
     const snapshots = object(record.snapshots)
     const active = Array.isArray(record.locales) ? record.locales : []
     if (locale === 'all') return active.length ? [allLocales(schema, snapshots, req)] : []
