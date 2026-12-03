@@ -123,7 +123,7 @@ const collections: Record<string, FindResult> = {
 const payload = { find: async ({ collection }: { collection: string }) => collections[collection] }
 const superAdmin = { roles: ['super-admin'] }
 
-type LinkProps = { href?: string; prefetch?: boolean; children?: React.ReactNode }
+type LinkProps = { href?: string; prefetch?: boolean; children?: React.ReactNode; 'aria-current'?: string }
 function internalLinks(node: React.ReactNode): React.ReactElement<LinkProps>[] {
   if (Array.isArray(node)) return node.flatMap(internalLinks)
   if (!React.isValidElement<LinkProps>(node)) return []
@@ -133,16 +133,16 @@ function internalLinks(node: React.ReactNode): React.ReactElement<LinkProps>[] {
   ]
 }
 
-test('the platform cockpit stays super-admin-only, tenant-scoped, and preserves subscription and invoice totals', async () => {
+test('the platform overview stays super-admin-only, tenant-scoped, and preserves subscription and invoice totals', async () => {
   let reads = 0
   assert.equal(await PlatformDashboard({ payload: { find: async () => { reads++; throw new Error('Unexpected read') } }, user: { roles: ['tenant-admin'] } }), null)
   assert.equal(reads, 0)
   const tree = await PlatformDashboard({ payload, user: superAdmin })
   const html = renderToStaticMarkup(tree)
-  assert.match(html, /2 tenants.*\$125\/mo subscribed/)
+  assert.match(html, /2 tenants.*\$125\/mo in subscriptions/)
   assert.match(html, /Website/)
   assert.match(html, /Media/)
-  assert.match(html, /1 \/ 1 \/ 1/)
+  assert.match(html, /1 draft · 1 sent · 1 paid/)
   const links = internalLinks(tree)
   assert.ok(links.some(link => link.props.href === '/admin/collections/tenants/1'))
   for (const link of links) {
@@ -155,26 +155,37 @@ test('the platform cockpit stays super-admin-only, tenant-scoped, and preserves 
   assert.match(scoped, /\$100/)
 })
 
-test('a failed cockpit query shows the existing fallback without taking down the dashboard', async () => {
+test('a failed overview query leaves a recovery message', async () => {
   const tree = await PlatformDashboard({ payload: { find: async () => { throw new Error('Database unavailable') } }, user: superAdmin })
-  assert.match(renderToStaticMarkup(tree), /Cockpit failed to load: Database unavailable/)
+  const html = renderToStaticMarkup(tree)
+  assert.match(html, /Tenant information couldn’t load/)
+  assert.doesNotMatch(html, /Database unavailable/)
 })
 
-test('platform navigation preserves destinations and never prefetches logout', async () => {
-  const navigation: { PlatformNav?: (props: { user: { roles: string[] } }) => Promise<React.ReactNode> } = {}
+test('shared platform navigation keeps routes and highlights the active section', async () => {
+  const navigation: { PlatformNav?: (props: { user: { roles: string[] } }) => Promise<React.ReactElement> } = {}
+  const sharedNavigation: { TenantNavigation?: (props: object) => React.ReactElement } = {}
+  let pathname = '/admin'
+  const link = () => null
+  loadSource('../src/components/TenantNavigation.tsx', sharedNavigation, {
+    '@payloadcms/ui': { Link: link, useNav: () => ({ navOpen: true }) },
+    'next/navigation': { usePathname: () => pathname, useSearchParams: () => new URLSearchParams() },
+  })
   loadSource('../src/components/PlatformNav.tsx', navigation, {
     '@payloadcms/next/rsc': {}, '@payloadcms/ui/shared': {}, '@payloadcms/translations': {},
     '@/lib/get-tenant-by-host': { normalizeHost: () => null },
-    './TenantNavigation': {}, './TenantNavBanner': {}, './PlatformBackLink': {}, '@/lib/stat-pages': {},
+    './TenantNavigation': sharedNavigation, './PlatformBackLink': {}, '@/lib/stat-pages': {},
   })
-  assert.ok(navigation.PlatformNav)
-  const links = internalLinks(await navigation.PlatformNav({ user: superAdmin }))
-  assert.deepEqual(links.map(link => link.props.href), [
-    '/admin', '/admin/collections/tenants', '/admin/collections/modules', '/admin/collections/invoices', '/admin/collections/users', '/admin/logout',
-  ])
-  for (const link of links) {
-    assert.notEqual(link.type, 'a')
-    assert.equal(link.props.prefetch, false)
+  const tree = await navigation.PlatformNav!({ user: superAdmin })
+  assert.equal(tree.type, sharedNavigation.TenantNavigation)
+  for (const [path, activeLink] of [['/admin', '/admin'], ['/admin/collections/tenants/1', '/admin/collections/tenants']]) {
+    pathname = path
+    const links = internalLinks(sharedNavigation.TenantNavigation!(tree.props as object))
+    assert.deepEqual(links.map(item => item.props.href), [
+      '/admin', '/admin/collections/tenants', '/admin/collections/modules', '/admin/collections/invoices', '/admin/collections/users', '/admin/account', '/admin/logout',
+    ])
+    assert.ok(links.every(item => item.type === link && item.props.prefetch === false))
+    assert.deepEqual(links.filter(item => item.props['aria-current'] === 'page').map(item => item.props.href), [activeLink])
   }
 })
 
@@ -187,7 +198,7 @@ test('portal and tenant banner keep their branded admin destination without pref
     '@/payload.config': {}, payload: { getPayload: async () => ({}) },
   }
   const portal: { default?: () => Promise<React.ReactNode> } = {}
-  const banner: { TenantNavBanner?: (props: { payload: object }) => Promise<React.ReactNode> } = {}
+  const banner: { TenantNavBanner?: (props: { payload: object; user?: typeof superAdmin }) => Promise<React.ReactNode> } = {}
   loadSource('../src/app/(frontend)/page.tsx', portal, doubles)
   loadSource('../src/components/TenantNavBanner.tsx', banner, doubles)
   assert.ok(portal.default)
@@ -195,6 +206,7 @@ test('portal and tenant banner keep their branded admin destination without pref
   const trees = [await portal.default(), await banner.TenantNavBanner({ payload: {} })]
   hostTenant = null
   trees.push(await portal.default())
+  const platformBanner = await banner.TenantNavBanner({ payload: {}, user: superAdmin })
   hostTenant = { name: 'Other tenant', slug: 'other-tenant', logoUrl: '/other-logo.png' }
   trees.push(await portal.default())
   for (const tree of trees) {
@@ -210,6 +222,7 @@ test('portal and tenant banner keep their branded admin destination without pref
   assert.match(renderToStaticMarkup(trees[1]), /Roomchang dashboard.*Preview workspace/)
   assert.match(renderToStaticMarkup(trees[2]), /Serviette Labs.*Sign in/)
   assert.match(renderToStaticMarkup(trees[3]), /Other tenant.*Content portal.*Staff sign in/)
+  assert.match(renderToStaticMarkup(platformBanner), /cms-platform-identity.*Serviette Labs dashboard/)
 })
 
 test('incomplete activity retains its retry and preview-only publishing warning', () => {

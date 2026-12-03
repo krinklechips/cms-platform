@@ -47,6 +47,9 @@ export const TenantNavBanner: React.FC<ServerProps> = async ({ payload, user }) 
     // fall through to the user's own tenant
   }
 
+  if (!name && user?.roles?.includes('super-admin')) {
+    return <Link className="cms-platform-identity" href="/admin" prefetch={false} aria-label="Serviette Labs dashboard">Serviette Labs</Link>
+  }
   if (!name) name = ownTenantName(user)
   if (!name) return null
 

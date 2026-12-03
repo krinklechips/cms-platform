@@ -2,12 +2,6 @@
 
 import React from 'react'
 
-/**
- * "Open content" dropdown on each HQ cockpit tenant row: pick a content area
- * → the multi-tenant selector cookie is set to that tenant and the collection
- * list opens, already scoped. (Cleaner than a wall of buttons — per Enoch.)
- */
-
 const LABELS: Record<string, string> = {
   homepage: 'Homepage (Hero)',
   'site-stats': 'Site Stats',
@@ -45,26 +39,19 @@ const label = (slug: string): string =>
 
 export const OpenTenantContent: React.FC<{
   tenantId: number | string
+  tenantName: string
   collections: string[]
-}> = ({ tenantId, collections }) => {
+}> = ({ tenantId, tenantName, collections }) => {
   const all = [...collections, 'media']
 
   if (!collections.length) {
-    return <span style={{ color: 'var(--theme-elevation-400)', fontSize: 12 }}>no modules</span>
+    return <span>No content areas configured</span>
   }
 
   return (
     <select
       defaultValue=""
-      style={{
-        padding: '4px 8px',
-        borderRadius: 6,
-        border: '1px solid var(--theme-elevation-200)',
-        background: 'var(--theme-input-bg, var(--theme-elevation-0))',
-        color: 'var(--theme-text)',
-        fontSize: 13,
-        maxWidth: 190,
-      }}
+      aria-label={`Open content for ${tenantName}`}
       onChange={(e) => {
         const slug = e.target.value
         if (!slug) return
