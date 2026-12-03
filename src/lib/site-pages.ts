@@ -14,7 +14,7 @@ export type SitePage = { page: string; path: string; parts: PagePart[] }
 export const SITE_PAGES: SitePage[] = [
   {
     page: 'Website Text, Navigation and Footer', path: '/en',
-    parts: [{ collection: 'website-text', controls: 'Page introductions and headings use their page record. Navigation labels keep their existing shared header/footer consumers; the Footer record contains footer-only text. Existing content editors retain ownership of their own wording. Link destinations, media and layouts remain in website code.' }],
+    parts: [{ collection: 'website-text', controls: 'Page introductions, headings and interface labels use their page records. Shared images, social/contact destinations and default metadata use Site settings (English, all languages). Footer and Navigation retain separate wording records. Existing dedicated content editors keep their own wording, prices and ordering; layout and navigation structure remain in code.' }],
   },
   {
     page: "Home page",
@@ -68,8 +68,9 @@ export const SITE_PAGES: SitePage[] = [
     page: "Pricing page",
     path: "/en/pricing",
     parts: [
-      { collection: "pricing-categories", controls: "The collapsible section headers on the price list (title + icon name + order)." },
-      { collection: "pricing-items", controls: "Every individual price row inside a category: treatment name, price, ADA code, AUS code, footnote." },
+      { collection: "website-text", controls: "Pricing text: page title/description, introduction, savings figure, consultation labels, notes, warranty link text and CTA wording. Prices remain in Price List Rows. The social preview image uses Site settings, shared across all languages." },
+      { collection: "pricing-categories", controls: "Price List Sections: collapsible section headings and shared order. Legacy icon names are retained but not displayed." },
+      { collection: "pricing-items", controls: "Price List Rows: localized treatment name, price display and footnote, grouped by category. Legacy ADA/AUS codes are retained but not displayed." },
     ],
   },
   {
@@ -222,16 +223,16 @@ export const SITE_PAGES: SitePage[] = [
   },
 ]
 
-/** Website sections not yet rendered from CMS content. Some have collections
- *  and readers already, but their page consumers are still unwired. */
+// Shared WebsiteText records are English-owned across all URL locales.
+SITE_PAGES.push(
+  { page: 'Warranty', path: '/en/pricing/warranty', parts: [{ collection: 'website-text', controls: 'Warranty: coverage table, lists, terms, contact block and page labels. Publish the English draft to sandbox, review, then confirm production publication. An absent CMS record retains the legacy source until the first explicit release; explicitly unavailable terms stay unavailable.' }] },
+  { page: 'Legal policies', path: '/en/privacy-policy', parts: [{ collection: 'website-text', controls: 'Legal Pages has separate English-only editors for Privacy Policy, Terms of Service, Cookie Policy, Disclaimer and Booking/Cancellation Policy, including page metadata. They remain English on every language URL.' }] },
+  { page: 'Shared website settings and consent', path: '/en', parts: [{ collection: 'website-text', controls: 'Site settings controls the shared logo, social preview image, director portrait, facility photos, floating contact destinations, footer social/contact destinations and global default metadata. Consent text has its own English-only record. Changes stay private as drafts until explicitly published.' }] },
+)
+
+/** Structural or operational behavior intentionally outside editorial controls. */
 export const UNMODELED_PAGES: { path: string; whatsThere: string; source: string }[] = [
-  { path: "/en/about — shortcut destinations and layout", whatsThere: "Fixed shortcut destinations and layout; reviewed page wording is editable in Website Text.", source: "SECTION_DEFS and page JSX. Timeline and statistics retain their existing CMS editors." },
-  { path: "/en/about/director-message — portrait", whatsThere: "The director portrait; letter wording is editable in Website Text.", source: "The image path remains in page JSX." },
-  { path: "/en/about/facilities — facility photos", whatsThere: "Fixed facility photo blocks; reviewed page wording is editable in Website Text.", source: "Page JSX. Branch cards retain their separate CMS source." },
-  { path: "/en/pricing/warranty", whatsThere: "The whole warranty page — coverage table, covered/not-covered lists, validity conditions, post-warranty terms, limitation of liability, contact block.", source: "Supabase table `warranty_terms` via getWarrantyTerms() in src/lib/data.ts (English-only, no i18n overlay). The" },
-  { path: "/en/privacy-policy, /en/terms-of-service, /en/cookie-policy, /en/disclaimer, /en/booking-cancellation-policy", whatsThere: "All five legal pages, in full.", source: "messages/en.json | km.json | zh.json namespaces `privacyPolicy`, `termsOfService`, `cookiePolicy`, `disclaimer" },
-  { path: "Site header / main navigation (every page)", whatsThere: "Navigation structure, destinations, logo, language switcher and unregistered header interface labels. Shared Navigation wording is editable in Website Text.", source: "NAV_ITEMS and header JSX retain layout and URLs; the nav catalogue uses the Website Text overlay in Payload mode." },
-  { path: "Site footer (every page)", whatsThere: "Fixed destinations, phone/email links, logo and layout. Footer wording and shared Navigation labels are editable in Website Text.", source: "FOOTER_STRUCTURE, SOCIAL and LEGAL_LINKS retain URLs; footer/nav catalogues use the Website Text overlay in Payload mode." },
-  { path: "Floating contact widget + cookie/consent banner (every page)", whatsThere: "The bottom-right WhatsApp/Telegram/Messenger/phone buttons and the consent banner text.", source: "src/components/site/floating-contact.tsx and consent-banner.tsx, with copy from the `floatingContact` and `con" },
-  { path: "SEO — global/static page metadata", whatsThere: "Static page metadata remains in website code and translations. Custom pages have CMS SEO fields; content-detail metadata follows its selected content source.", source: "getSeoPageMeta() in src/lib/data.ts does not overlay Supabase metadata in CMS mode. Non-CMS deployments retain the legacy seo_page_meta table." },
+  { path: '/en/about — shortcut destinations and layout', whatsThere: 'Fixed shortcut destinations and layout; page wording is editable in Website Text.', source: 'SECTION_DEFS and page JSX. Timeline and statistics retain their dedicated CMS editors.' },
+  { path: 'Main navigation and footer structure', whatsThere: 'Navigation hierarchy, internal route destinations, legal route ordering and responsive layout.', source: 'NAV_ITEMS, FOOTER_STRUCTURE and LEGAL_LINKS. Labels use Website Text; shared image and contact/social destinations use Site settings.' },
+  { path: 'Consent behavior and enquiry/booking operations', whatsThere: 'Consent persistence/events, submission validation, enquiry delivery and appointment availability are application behavior.', source: 'Website application code and the operational Supabase database. CMS editorial changes do not replace operational records.' },
 ]

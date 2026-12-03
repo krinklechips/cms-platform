@@ -63,6 +63,30 @@ test('isolated PostgreSQL release migration preserves all tables and native prev
       await assert.rejects(() => migration.down({ db: drizzle(pool!) } as never), /retained/)
       t.diagnostic(`Verified preservation of ${tables.length} existing tables and all editorial/draft/version rows`)
     })
+    await t.test('Website Text page migration only appends enum choices and preserves every existing table row', async () => {
+      const migration = migrations.find(item => item.name === '20261203_032014_roomchang_editing_pages')!
+      assert.ok(migration)
+      const tables = (await pool!.query("SELECT table_name FROM information_schema.tables WHERE table_schema='public' ORDER BY table_name")).rows.map(row => row.table_name as string)
+      const before = new Map<string, unknown>()
+      for (const table of tables) before.set(table, (await pool!.query(`SELECT * FROM "${table}" ORDER BY id`)).rows)
+      const enums = async () => (await pool!.query("SELECT t.typname,e.enumlabel FROM pg_type t JOIN pg_enum e ON e.enumtypid=t.oid WHERE t.typname IN ('enum_website_text_page','enum__website_text_v_version_page') ORDER BY t.typname,e.enumsortorder")).rows
+      const oldEnums = await enums()
+      const client = await pool!.connect()
+      try {
+        await client.query('BEGIN')
+        await migration.up({ db: drizzle(client) } as never)
+        await client.query('COMMIT')
+      } catch (error) { await client.query('ROLLBACK'); throw error } finally { client.release() }
+      const current = await enums()
+      const { websiteTextPages } = await import('../src/lib/website-text')
+      for (const name of ['enum_website_text_page', 'enum__website_text_v_version_page']) {
+        assert.equal(oldEnums.filter(row => row.typname === name).length, 23)
+        assert.deepEqual(current.filter(row => row.typname === name).map(row => row.enumlabel), websiteTextPages.map(page => page.page))
+      }
+      for (const table of tables) assert.deepEqual((await pool!.query(`SELECT * FROM "${table}" ORDER BY id`)).rows, before.get(table), `${table} must be preserved by enum-only migration`)
+      await assert.rejects(() => migration.down({ db: drizzle(pool!) } as never), /retained/)
+      t.diagnostic(`Verified enum-only migration and ${tables.length} unchanged tables`)
+    })
     // The native race uses a second empty owned database, leaving migration preservation evidence intact.
     await pool.query('CREATE DATABASE production_race_fixture')
     const key = randomUUID()
