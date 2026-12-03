@@ -9,7 +9,7 @@ import { getTenantByHost, normalizeHost, type TenantBranding } from '@/lib/get-t
 import { TenantNavigation, type TenantNavigationGroup } from './TenantNavigation'
 import { PlatformBackLink } from './PlatformBackLink'
 import { withStatPageLinks } from '@/lib/stat-pages'
-import { withPageEditingLinks } from '@/lib/page-editing-links'
+import { withPageEditingLinks, withRoomchangPricingEditor } from '@/lib/page-editing-links'
 import { isCollectionEntitled } from '@/lib/content-collections'
 import { getMeanpackWorkspace, hasWorkspaceMembership, meanpackNavigation } from '@/lib/meanpack-workspace'
 
@@ -130,7 +130,7 @@ export const PlatformNav: React.FC<NavServerProps> = async (props) => {
       ? await readMeanpackWebsite(props.payload, tenant, props.user as TypedUser) : null
     const tenantGroups = workspace ? meanpackNavigation(navigation, website?.id, adminRoute)
       : withPageEditingLinks(withStatPageLinks(navigation, adminRoute), adminRoute, props.locale?.code)
-    return <TenantNavigation groups={tenantGroups}
+    return <TenantNavigation groups={tenant?.slug === 'roomchang' ? withRoomchangPricingEditor(tenantGroups, adminRoute, props.locale?.code) : tenantGroups}
       environment={workspace ? { label: workspace.environmentLabel, description: workspace.environmentDescription } : undefined}
       footer={<PlatformBackLink payload={props.payload} user={props.user} />} />
   }
@@ -171,7 +171,7 @@ export const PlatformNav: React.FC<NavServerProps> = async (props) => {
 
   if (!isSuperAdmin) {
     let tenant: TenantBranding | null = null
-    if (props.payload && props.visibleEntities?.collections?.includes('meanpack-websites')) {
+    if (props.payload) {
       try { tenant = await getTenantByHost(props.payload, props.req?.headers?.get('x-forwarded-host') ?? props.req?.headers?.get('host')) } catch { /* existing navigation remains available */ }
     }
     if (props.visibleEntities?.collections?.includes('meanpack-websites') && !hasWorkspaceMembership(tenant, props.user)) {

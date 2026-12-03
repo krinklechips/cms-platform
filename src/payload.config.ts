@@ -109,6 +109,7 @@ export default buildConfig({
       // Removes the confusing "cockpit + default collection cards" stack.
       views: {
         dashboard: { Component: '/components/PlatformDashboardView#PlatformDashboardView' },
+        roomchangPricing: { path: '/pricing', Component: '/components/PricingWorkspace#PricingWorkspace' },
       },
       // Super-admin gets a slim Platform-only sidebar; tenant users get the
       // DefaultNav (their gated page groups). Nav override because admin.hidden

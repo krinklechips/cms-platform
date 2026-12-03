@@ -493,3 +493,75 @@ body:has(.cms-tenant-nav) {
   .cms-publish-spinner,
   .cms-production-confirmation--publishing #confirm-action .btn__label::before { animation: none; }
 }
+
+.cms-pricing {
+  padding-top: calc(var(--base) * 1.5);
+  padding-bottom: calc(var(--base) * 2);
+  max-width: 1100px;
+
+  > section { margin-bottom: calc(var(--base) * 1.5); }
+  h2 { margin: 0; font-size: 1.25rem; }
+  h1 { margin-bottom: var(--base); }
+
+  &__card {
+    border: 1px solid var(--theme-elevation-150);
+    border-radius: 6px;
+    padding: calc(var(--base) * .65) var(--base);
+    margin-bottom: calc(var(--base) * .5);
+    > summary { font-weight: 600; cursor: pointer; padding-block: 5px; }
+  }
+
+  &__row, &__heading, &__links, &__section-tools {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  &__row > :first-child, &__heading > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  &__row small, &__section-tools span, &__scope, &__empty { color: var(--theme-elevation-600); }
+  &__row small { margin-inline-start: 5px; }
+  &__links { flex-wrap: wrap; margin-top: 12px; }
+  &__amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  &__section-tools { margin: 8px 0 12px; }
+
+  &__edit {
+    padding: 5px 10px;
+    border: 1px solid var(--theme-elevation-250);
+    border-radius: 4px;
+    background: var(--theme-elevation-50);
+    color: var(--theme-text);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  &__rows {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    > li { border-top: 1px solid var(--theme-elevation-100); padding-block: 8px; }
+  }
+
+  &__search {
+    display: grid;
+    gap: 5px;
+    max-width: 360px;
+    margin: 12px 0;
+    input {
+      padding: 7px;
+      background: var(--theme-input-bg);
+      color: var(--theme-text);
+      border: 1px solid var(--theme-elevation-250);
+      border-radius: 4px;
+    }
+  }
+
+  &__inline {
+    border-top: 1px solid var(--theme-elevation-150);
+    margin-top: 8px;
+    padding-top: 12px;
+    min-width: 0;
+    --gutter-h: 12px;
+
+    .doc-controls { position: relative; }
+  }
+}

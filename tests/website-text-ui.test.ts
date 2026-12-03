@@ -103,3 +103,28 @@ test('warranty control changes only its own field in an existing draft', async (
   await act(() => warrantyProps?.onChange(null))
   assert.deepEqual(value, { 'warrantyPage.heroTitle': 'Saved unrelated text', 'warranty.terms': null })
 })
+
+test('Pricing copy follows the public page order and keeps every existing field', async () => {
+  await reset()
+  id = 42
+  page = 'pricing'
+  locale = 'kh'
+  value = { 'pricing.hero.body': 'Saved Khmer introduction', 'pricing.cta.heading': 'Saved final heading' }
+  await render()
+
+  const groups = Array.from(container.querySelectorAll('section[aria-label]'))
+  assert.deepEqual(groups.map(group => group.getAttribute('aria-label')), [
+    'Page introduction', 'Price list notes', 'Comparison and warranty links',
+    'Final call to action', 'Page metadata',
+  ])
+  assert.deepEqual(Array.from(groups[0].querySelectorAll('textarea')).slice(0, 5).map(field => field.id), [
+    'copy-pricing-hero-eyebrow', 'copy-pricing-hero-heading', 'copy-pricing-hero-body',
+    'copy-pricing-hero-ctaPrimary', 'copy-pricing-hero-ctaSecondary',
+  ])
+  assert.equal(groups[0].querySelector<HTMLTextAreaElement>('#copy-pricing-hero-body')?.value, 'Saved Khmer introduction')
+  assert.equal(groups[3].querySelector<HTMLTextAreaElement>('#copy-pricing-cta-heading')?.value, 'Saved final heading')
+  const { websiteTextPage } = require('../lib/website-text')
+  const expected = websiteTextPage('pricing').fields.map(({ key }: { key: string }) => 'copy-' + key.replaceAll('.', '-'))
+  assert.deepEqual(Array.from(container.querySelectorAll('textarea')).map(field => field.id).sort(), expected.sort())
+  assert.equal(writes.length, 0)
+})
