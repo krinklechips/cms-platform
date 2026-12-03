@@ -92,12 +92,49 @@ const ImageUrlPreviewField: React.FC<ImageUrlPreviewProps & { nativeSibling?: 'i
   )
 }
 
+type WebsiteTextImagePickerProps = {
+  path: string
+  value: string
+  readOnly: boolean
+  acceptUrl: (url: string) => boolean
+  onChange: (url: string) => void
+}
+
+/** The JSON field owns state; this wrapper supplies the same tenant-scoped library. */
+export const WebsiteTextImagePicker: React.FC<WebsiteTextImagePickerProps> = ({
+  path, value, readOnly, acceptUrl, onChange,
+}) => {
+  const tenantField = useFormFields(([fields]) => fields.tenant)
+  const { data, hasSavePermission } = useDocumentInfo()
+  const { selectedTenantID } = useTenantSelection()
+  const locale = useLocale()
+  const tenantID = mediaTenantID(tenantField ? tenantField.value : (data?.tenant ?? selectedTenantID))
+  const pickerReadOnly = readOnly || hasSavePermission === false || !path
+
+  return (
+    <div style={{ marginTop: 8 }}>
+      <MediaPickerControls
+        key={JSON.stringify([path, tenantID, locale.code, pickerReadOnly, value])}
+        tenantID={tenantID}
+        readOnly={pickerReadOnly}
+        fallback={false}
+        acceptUrl={acceptUrl}
+        onSelect={onChange}
+      />
+      {value && (acceptUrl(value)
+        ? <ImagePreview key={value} url={value.startsWith('/') ? new URL(value, 'https://roomchang.com').href : value} />
+        : <p role="alert">Image preview unavailable. Use a supported Roomchang image URL.</p>)}
+    </div>
+  )
+}
+
 const MediaPickerControls: React.FC<{
   tenantID: number | string | null
   readOnly: boolean
   fallback: boolean
+  acceptUrl?: (url: string) => boolean
   onSelect: (url: string) => void
-}> = ({ tenantID, readOnly, fallback, onSelect }) => {
+}> = ({ tenantID, readOnly, fallback, acceptUrl, onSelect }) => {
   const { permissions } = useAuth()
   const [error, setError] = useState('')
   const [uploaded, setUploaded] = useState(false)
@@ -128,6 +165,8 @@ const MediaPickerControls: React.FC<{
   const unavailable = readOnly || tenantID === null
   const canSelect = !unavailable && Boolean(permissions?.collections?.media?.read)
   const canUpload = !unavailable && Boolean(permissions?.collections?.media?.create)
+  const capabilities = useRef({ canSelect, canUpload })
+  useLayoutEffect(() => { capabilities.current = { canSelect, canUpload } }, [canSelect, canUpload])
 
   return (
     <>
@@ -172,12 +211,17 @@ const MediaPickerControls: React.FC<{
           allowCreate={false}
           disableQueryPresets
           onSelect={({ collectionSlug, doc }) => {
-            if (!active.current || !canSelect) return
+            if (!active.current || !capabilities.current.canSelect) return
             const url = collectionSlug === 'media' ? imageUrlFromMedia(doc, tenantID) : null
             if (!url) {
               setError(
                 'Cannot use this file. Select an image from this tenant with a valid HTTPS or root-relative URL.',
               )
+              list.closeDrawer()
+              return
+            }
+            if (acceptUrl && !acceptUrl(url)) {
+              setError('This image URL is unavailable on the Roomchang website. Choose an image with a supported URL.')
               list.closeDrawer()
               return
             }
@@ -191,7 +235,7 @@ const MediaPickerControls: React.FC<{
           initialData={{ tenant: tenantID }}
           redirectAfterCreate={false}
           onSave={() => {
-            if (!active.current) return
+            if (!active.current || !capabilities.current.canUpload) return
             upload.closeDrawer()
             setUploaded(true)
           }}
@@ -225,8 +269,8 @@ const ImagePreview: React.FC<{ url: string }> = ({ url }) => {
           background: 'var(--theme-elevation-50)',
         }}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         {status !== 'error' && (
+          // eslint-disable-next-line @next/next/no-img-element
           <img
             key={attempt}
             src={url}

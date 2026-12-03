@@ -1,35 +1,55 @@
 import { ValidationError, type CollectionConfig } from 'payload'
+import { formatWebsiteTextDocURL } from '../lib/page-editing-links'
 import { validateWebsiteCopy, websiteTextPage, websiteTextPages } from '../lib/website-text'
 
 export const WebsiteText: CollectionConfig = {
   slug: 'website-text',
   labels: { singular: 'Website Text', plural: 'Pages, Menu and Footer' },
-  indexes: [{ fields: ['tenant','page'], unique: true }],
+  indexes: [{ fields: ['tenant', 'page'], unique: true }],
   admin: {
-    group: 'Website Text', useAsTitle: 'page', defaultColumns: ['page','_status','updatedAt'],
-    description: 'Page introductions, shared navigation labels and footer text.',
+    group: 'Website Text', useAsTitle: 'page', defaultColumns: ['page', '_status', 'updatedAt'],
+    description: 'Page text, shared navigation, footer, legal policies and site settings.',
+    formatDocURL: formatWebsiteTextDocURL,
   },
   access: { read: () => true, delete: () => false },
   hooks: {
-    beforeValidate: [({ data, originalDoc }) => {
-      if (!websiteTextPage(data?.page ?? originalDoc?.page)) {
-        throw new ValidationError({errors:[{path:'page',message:'Choose a website page.'}]})
+    beforeOperation: [({ operation, req }) => {
+      if (operation === 'create' || operation === 'update' || operation === 'restoreVersion') {
+        // Payload can replace req.locale with publishSpecificLocale after this hook.
+        req.context.websiteTextWriteLocale = req.query?.locale ?? req.searchParams?.get('locale') ?? req.locale
+      }
+    }],
+    beforeValidate: [({ data, originalDoc, req }) => {
+      const definition = websiteTextPage(data?.page ?? originalDoc?.page)
+      if (!definition) {
+        throw new ValidationError({ errors: [{ path: 'page', message: 'Choose a website page.' }] })
       }
       if (data?.page !== undefined && originalDoc?.page && data.page !== originalDoc.page) {
-        throw new ValidationError({ errors: [{ path:'page',message:'A saved text record keeps its original page.' }] })
+        throw new ValidationError({ errors: [{ path: 'page', message: 'A saved text record keeps its original page.' }] })
+      }
+      const locale = req.locale ?? 'en'
+      const requestLocale = req.context?.websiteTextWriteLocale ?? locale
+      if (definition.shared && (locale !== 'en' || requestLocale !== 'en')) {
+        throw new ValidationError({ errors: [{ path: 'copy', message: 'Switch to English to edit or publish this shared website record.' }] })
       }
       if (data && Object.hasOwn(data, 'copy')) {
-        const result = validateWebsiteCopy(data.page ?? originalDoc?.page, data.copy)
-        if (result !== true) throw new ValidationError({ errors: [{ path:'copy',message:result }] })
+        const result = validateWebsiteCopy(definition.page, data.copy)
+        if (result !== true) throw new ValidationError({ errors: [{ path: 'copy', message: result }] })
+      }
+      const copy = data && Object.hasOwn(data, 'copy') ? data.copy : originalDoc?.copy
+      if (definition.page === 'warranty' && data?._status === 'published' &&
+          (!copy || !Object.hasOwn(copy, 'warranty.terms'))) {
+        throw new ValidationError({ errors: [{ path: 'copy', message: 'Enter the warranty terms or mark them unavailable before publishing.' }] })
       }
       return data
     }],
   },
   fields: [
-    { name:'page',label:'Page or shared area',type:'select',required:true,access:{update:()=>false},
-      options:websiteTextPages.map(({page,label})=>({value:page,label})) },
-    { name:'copy',label:'Text',type:'json',localized:true,defaultValue:{},
-      validate:(value,{data})=>validateWebsiteCopy((data as {page?:unknown}|undefined)?.page,value),
-      admin:{components:{Field:'/components/WebsiteTextFields#WebsiteTextFields'}} },
+    { name: 'page', label: 'Page or shared area', type: 'select', required: true, access: { update: () => false },
+      admin: { components: { Cell: '/components/WebsiteTextPageCell#WebsiteTextPageCell' } },
+      options: websiteTextPages.map(({ page, label }) => ({ value: page, label })) },
+    { name: 'copy', label: 'Text', type: 'json', localized: true, defaultValue: {},
+      validate: (value, { data }) => validateWebsiteCopy((data as { page?: unknown } | undefined)?.page, value),
+      admin: { components: { Field: '/components/WebsiteTextFields#WebsiteTextFields' } } },
   ],
 }
