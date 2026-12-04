@@ -32,9 +32,9 @@ function InlinePricingDocument({ editor, locale }: { editor: Editor; locale: Loc
   return result.document
 }
 
-type Props = PricingWorkspaceGroups & { adminRoute: string; locale: Locale; introID?: number | string; warrantyID?: number | string; canCreatePrice: boolean }
+type Props = PricingWorkspaceGroups & { adminRoute: string; locale: Locale; introID?: number | string; canCreatePrice: boolean }
 
-export function PricingWorkspaceEditor({ adminRoute, locale, introID, warrantyID, canCreatePrice, groups, unassigned }: Props) {
+export function PricingWorkspaceEditor({ adminRoute, locale, introID, canCreatePrice, groups, unassigned }: Props) {
   const router = useRouter()
   const [active, setActive] = useState<string>()
   const [modified, setModified] = useState(false)
@@ -90,7 +90,6 @@ export function PricingWorkspaceEditor({ adminRoute, locale, introID, warrantyID
     return headingMatches || prices.length > 0 || active === `pricing-categories-${group.id}` ? [{ ...group, prices }] : []
   })
   const visibleUnassigned = unassigned.filter(price => matches(price.name) || active === `pricing-items-${price.id}`)
-  const warrantyHref = warrantyID == null ? getWebsiteTextListHref('warranty', adminRoute, 'en') : `${adminRoute}/collections/website-text/${warrantyID}?locale=en&contentPage=warranty`
 
   return <div className="gutter--left gutter--right cms-pricing">
     <h1>Pricing Page</h1>
@@ -127,12 +126,13 @@ export function PricingWorkspaceEditor({ adminRoute, locale, introID, warrantyID
     {textEditor('Comparison and warranty links')}
     {textEditor('Final call to action')}
     {textEditor('Page metadata')}
-    <div className="cms-pricing__links">
-      {introID != null && <Link href={getWebsiteTextRecordHref('pricing', introID, adminRoute, locale)}>All Pricing page text</Link>}
-      <Link href={`${adminRoute}/collections/pricing-comparison-sets${localeQuery}`}>Comparison tables</Link>
-      <Link href={warrantyHref}>Warranty editor</Link>
-      <Link href={`${adminRoute}/collections/pricing-categories${localeQuery}`}>Manage sections in table view</Link>
-      <Link href={`${adminRoute}/collections/pricing-items${localeQuery}`}>Manage treatments in table view</Link>
-    </div>
+    <details className="cms-pricing__tools">
+      <summary>Table views and full text</summary>
+      <ul>
+        <li><Link href={`${adminRoute}/collections/pricing-categories${localeQuery}`}>Price list sections</Link></li>
+        <li><Link href={`${adminRoute}/collections/pricing-items${localeQuery}`}>Treatment rows</Link></li>
+        <li><Link href={introID == null ? getWebsiteTextListHref('pricing', adminRoute, locale) : getWebsiteTextRecordHref('pricing', introID, adminRoute, locale)}>All Pricing page text</Link></li>
+      </ul>
+    </details>
   </div>
 }
