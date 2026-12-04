@@ -511,7 +511,7 @@ body:has(.cms-tenant-nav) {
     > summary { font-weight: 600; cursor: pointer; padding-block: 5px; }
   }
 
-  &__row, &__heading, &__links, &__section-tools {
+  &__row, &__heading, &__section-tools {
     display: flex;
     align-items: center;
     gap: 12px;
@@ -520,7 +520,14 @@ body:has(.cms-tenant-nav) {
   &__row > :first-child, &__heading > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   &__row small, &__section-tools span, &__scope, &__empty { color: var(--theme-elevation-600); }
   &__row small { margin-inline-start: 5px; }
-  &__links { flex-wrap: wrap; margin-top: 12px; }
+  &__tools {
+    border-top: 1px solid var(--theme-elevation-150);
+    padding-block-start: 10px;
+
+    > summary { width: fit-content; max-width: 100%; padding-block: 6px; cursor: pointer; }
+    > ul { display: grid; gap: 6px; margin-block: 4px 0; padding-inline-start: 18px; list-style: none; }
+    a { display: inline-block; padding-block: 4px; }
+  }
   &__amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
   &__section-tools { margin: 8px 0 12px; }
 

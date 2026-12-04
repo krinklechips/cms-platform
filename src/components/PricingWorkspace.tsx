@@ -34,12 +34,12 @@ export async function PricingWorkspace({ initPageResult }: AdminViewServerProps)
 
   const locale = supportedLocale(selectedLocale?.code ?? req.locale)
   const adminRoute = req.payload.config.routes.admin
-  const [sections, prices, text] = await Promise.all([
+  const [sections, prices, { docs: [intro] }] = await Promise.all([
     readPricingCollection(req, 'pricing-categories', tenant.id, locale),
     readPricingCollection(req, 'pricing-items', tenant.id, locale),
     req.payload.find({
-      collection: 'website-text', where: { and: [{ tenant: { equals: tenant.id } }, { page: { in: ['pricing', 'warranty'] } }] },
-      limit: 2, depth: 0, draft: true, locale, select: { page: true }, overrideAccess: false, req, user: req.user,
+      collection: 'website-text', where: { and: [{ tenant: { equals: tenant.id } }, { page: { equals: 'pricing' } }] },
+      limit: 1, depth: 0, draft: true, locale, select: { page: true }, overrideAccess: false, req, user: req.user,
     }),
   ])
   const categories = sections.flatMap(doc => 'title' in doc ? [{
@@ -53,8 +53,7 @@ export async function PricingWorkspace({ initPageResult }: AdminViewServerProps)
     permissions={permissions} user={req.user}
     visibleEntities={{ collections: visibleEntities.collections, globals: visibleEntities.globals }}>
     <PricingWorkspaceEditor key={locale} adminRoute={adminRoute} locale={locale}
-      introID={text.docs.find(doc => doc.page === 'pricing')?.id}
-      warrantyID={text.docs.find(doc => doc.page === 'warranty')?.id}
+      introID={intro?.id}
       canCreatePrice={Boolean(permissions.collections?.['pricing-items']?.create)}
       {...groupPricingRows(categories, treatments)} />
   </DefaultTemplate>
