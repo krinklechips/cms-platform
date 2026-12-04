@@ -1,5 +1,8 @@
 import { readMeanpackWebsite } from '@/lib/meanpack-workspace-access'
 import React from 'react'
+import Link from 'next/link'
+import { Gutter } from '@payloadcms/ui'
+import { ENOCH_PAGES, ENOCH_PAGES_SLUG, ENOCH_SITE_URL, ENOCH_TENANT_SLUG } from '@/collections/EnochEditorial'
 import { headers as nextHeaders } from 'next/headers'
 import type { Payload, TypedUser } from 'payload'
 import { PlatformDashboard } from './PlatformDashboard'
@@ -60,6 +63,32 @@ export const PlatformDashboardView: React.FC<ViewProps> = async (props) => {
 
   if (!user?.roles?.includes('super-admin') && !hasWorkspaceMembership(hostTenant, user)) {
     return <div className="gutter--left gutter--right"><h2>Open your workspace</h2><p>Use your business’s CMS address to open its content. This address has no workspace available to your account.</p></div>
+  }
+
+  if (hostTenant?.slug === ENOCH_TENANT_SLUG && payload) {
+    const { docs } = await (payload as Payload).find({
+      collection: ENOCH_PAGES_SLUG,
+      where: { tenant: { equals: hostTenant.id } },
+      depth: 0, limit: 4, pagination: false, draft: true, overrideAccess: true,
+    }).catch(() => ({ docs: [] }))
+    return (
+      <Gutter>
+        <main>
+          <h1>ENOCH website</h1>
+          <p><a href={ENOCH_SITE_URL}>Open storefront</a></p>
+          {docs.length === 0 ? <p>Website pages are unavailable. Refresh the page to try again.</p> : (
+            <ul>
+              {ENOCH_PAGES.map(({ label, value }) => {
+                const doc = docs.find((page) => page.page === value)
+                return doc && <li key={value}>
+                  <Link href={`/admin/collections/${ENOCH_PAGES_SLUG}/${doc.id}`} prefetch={false}>{label}</Link>
+                </li>
+              })}
+            </ul>
+          )}
+        </main>
+      </Gutter>
+    )
   }
 
   let activity: Awaited<ReturnType<typeof gatherActivity>> = {

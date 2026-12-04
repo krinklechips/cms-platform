@@ -87,6 +87,26 @@ test('isolated PostgreSQL release migration preserves all tables and native prev
       await assert.rejects(() => migration.down({ db: drizzle(pool!) } as never), /retained/)
       t.diagnostic(`Verified enum-only migration and ${tables.length} unchanged tables`)
     })
+    await t.test('ENOCH and SEO setup adds draft pages and Roomchang’s allowance without rewriting existing tenants', async () => {
+      const migration = migrations.find(item => item.name.endsWith('_enoch_editorial_and_seo'))!
+      assert.ok(migration)
+      const roomchang = (await pool!.query("INSERT INTO tenants(name,slug) VALUES('Roomchang','roomchang') RETURNING id")).rows[0].id
+      const tenantRows = async () => (await pool!.query("SELECT * FROM tenants WHERE slug <> 'wearenoch' ORDER BY id")).rows
+      const before = await tenantRows()
+      await migration.up({ db: drizzle(pool!) } as never)
+      assert.deepEqual(await tenantRows(), before)
+      const domain = await pool!.query("SELECT t.slug, d.domain FROM tenants t JOIN tenants_domains d ON t.id=d._parent_id WHERE t.slug='wearenoch'")
+      assert.deepEqual(domain.rows, [{ slug: 'wearenoch', domain: 'wearenoch.serviettelab.com' }])
+      const pages = await pool!.query("SELECT page::text AS page, _status FROM enoch_pages ORDER BY page::text")
+      assert.deepEqual(pages.rows, ['about', 'banner', 'faq', 'homepage'].map(page => ({ page, _status: 'draft' })))
+      assert.equal((await pool!.query('SELECT count(*)::int AS count FROM _enoch_pages_v WHERE latest=true')).rows[0].count, 4)
+      assert.equal((await pool!.query('SELECT count(*)::int AS count FROM enoch_pages_sections')).rows[0].count, 12)
+      assert.equal((await pool!.query('SELECT count(*)::int AS count FROM _enoch_pages_v_version_sections')).rows[0].count, 12)
+      const seo = await pool!.query('SELECT tenant_id, included_keywords::int AS allowance FROM seo_keyword_plans')
+      assert.deepEqual(seo.rows, [{ tenant_id: roomchang, allowance: 10 }])
+      assert.equal((await pool!.query('SELECT count(*)::int AS count FROM seo_keyword_plans_keywords')).rows[0].count, 0)
+      await assert.rejects(() => migration.down({ db: drizzle(pool!) } as never), /retained/)
+    })
     // The native race uses a second empty owned database, leaving migration preservation evidence intact.
     await pool.query('CREATE DATABASE production_race_fixture')
     const key = randomUUID()

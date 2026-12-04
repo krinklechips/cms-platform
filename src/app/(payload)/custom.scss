@@ -577,3 +577,50 @@ body:has(.cms-tenant-nav) {
     }
   }
 }
+
+.cms-workspace-switcher {
+  margin: 16px 0 0;
+  border: 1px solid var(--theme-elevation-150);
+  border-radius: 6px;
+  font-size: 13px;
+
+  > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-block-size: 40px;
+    padding: 8px 10px;
+    color: var(--theme-text);
+    font-weight: 600;
+    list-style: none;
+    cursor: pointer;
+
+    &::-webkit-details-marker { display: none; }
+    &::after {
+      content: '';
+      flex: none;
+      inline-size: 7px;
+      block-size: 7px;
+      margin-inline-end: 3px;
+      border: solid currentColor;
+      border-width: 0 1.5px 1.5px 0;
+      transform: rotate(45deg) translateY(-2px);
+    }
+  }
+
+  &[open] > summary::after { transform: rotate(225deg) translate(-1px, -1px); }
+  > ul { margin: 0; padding: 4px; border-block-start: 1px solid var(--theme-elevation-150); list-style: none; }
+  a, span {
+    display: flex;
+    align-items: center;
+    min-block-size: 36px;
+    padding: 6px;
+    border-radius: 4px;
+    color: var(--theme-text);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+  a:hover, > summary:hover, [aria-current] { background: var(--theme-elevation-100); }
+  [aria-current] { font-weight: 600; }
+}

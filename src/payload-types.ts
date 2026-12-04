@@ -68,6 +68,8 @@ export interface Config {
   blocks: {};
   collections: {
     'meanpack-websites': MeanpackWebsite;
+    'enoch-pages': EnochPage;
+    'seo-keyword-plans': SeoKeywordPlan;
     homepage: Homepage;
     'brand-logos': BrandLogo;
     'site-stats': SiteStat;
@@ -116,6 +118,8 @@ export interface Config {
   collectionsJoins: {};
   collectionsSelect: {
     'meanpack-websites': MeanpackWebsitesSelect<false> | MeanpackWebsitesSelect<true>;
+    'enoch-pages': EnochPagesSelect<false> | EnochPagesSelect<true>;
+    'seo-keyword-plans': SeoKeywordPlansSelect<false> | SeoKeywordPlansSelect<true>;
     homepage: HomepageSelect<false> | HomepageSelect<true>;
     'brand-logos': BrandLogosSelect<false> | BrandLogosSelect<true>;
     'site-stats': SiteStatsSelect<false> | SiteStatsSelect<true>;
@@ -528,6 +532,55 @@ export interface Module {
     | string
     | number
     | boolean
+    | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * Save a draft to review your copy. Publish to update wearenoch.com.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "enoch-pages".
+ */
+export interface EnochPage {
+  id: number;
+  tenant?: (number | null) | Tenant;
+  page: 'homepage' | 'banner' | 'about' | 'faq';
+  eyebrow?: string | null;
+  title?: string | null;
+  intro?: string | null;
+  actionLabel?: string | null;
+  text?: string | null;
+  /**
+   * One section per heading or FAQ question. Leave the list empty to keep the website’s existing sections.
+   */
+  sections?:
+    | {
+        heading: string;
+        body: string;
+        id?: string | null;
+      }[]
+    | null;
+  _editorialRevision?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
+}
+/**
+ * Manage the keywords included in each tenant’s SEO plan.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "seo-keyword-plans".
+ */
+export interface SeoKeywordPlan {
+  id: number;
+  tenant: number | Tenant;
+  includedKeywords: number;
+  keywords?:
+    | {
+        keyword: string;
+        id?: string | null;
+      }[]
     | null;
   updatedAt: string;
   createdAt: string;
@@ -4553,6 +4606,46 @@ export interface MeanpackWebsitesSelect<T extends boolean = true> {
   updatedAt?: T;
   createdAt?: T;
   _status?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "enoch-pages_select".
+ */
+export interface EnochPagesSelect<T extends boolean = true> {
+  tenant?: T;
+  page?: T;
+  eyebrow?: T;
+  title?: T;
+  intro?: T;
+  actionLabel?: T;
+  text?: T;
+  sections?:
+    | T
+    | {
+        heading?: T;
+        body?: T;
+        id?: T;
+      };
+  _editorialRevision?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  _status?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "seo-keyword-plans_select".
+ */
+export interface SeoKeywordPlansSelect<T extends boolean = true> {
+  tenant?: T;
+  includedKeywords?: T;
+  keywords?:
+    | T
+    | {
+        keyword?: T;
+        id?: T;
+      };
+  updatedAt?: T;
+  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

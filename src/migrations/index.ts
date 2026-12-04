@@ -30,6 +30,7 @@ import * as migration_20261120_110000_website_text from './20261120_110000_websi
 import * as migration_20261201_120000_meanpack_interface_copy from './20261201_120000_meanpack_interface_copy';
 import * as migration_20261202_140000_production_releases from './20261202_140000_production_releases';
 import * as migration_20261203_032014_roomchang_editing_pages from './20261203_032014_roomchang_editing_pages';
+import * as migration_20261204_074211_enoch_editorial_and_seo from './20261204_074211_enoch_editorial_and_seo';
 
 export const migrations = [
   {
@@ -190,6 +191,11 @@ export const migrations = [
   {
     up: migration_20261203_032014_roomchang_editing_pages.up,
     down: migration_20261203_032014_roomchang_editing_pages.down,
-    name: '20261203_032014_roomchang_editing_pages'
+    name: '20261203_032014_roomchang_editing_pages',
+  },
+  {
+    up: migration_20261204_074211_enoch_editorial_and_seo.up,
+    down: migration_20261204_074211_enoch_editorial_and_seo.down,
+    name: '20261204_074211_enoch_editorial_and_seo'
   },
 ];

@@ -30,6 +30,7 @@ test('resolved tenant routing keeps Meanpack actions out of unresolved or foreig
   const helper = { ...workspace, readMeanpackWebsite: async () => editable ? { id: 7 } : null }
   const payload = { config: { routes: { admin: '/admin' }, globals: [], collections: [{ slug: 'meanpack-websites' }, { slug: 'media' }] } }
   const dashboard = load('PlatformDashboardView', {
+    '@payloadcms/ui': { Gutter: ({ children }: { children: React.ReactNode }) => children },
     'next/headers': { headers: async () => new Headers({ host: 'workspace.example.test' }) },
     '@/lib/get-tenant-by-host': tenantDoubles, '@/lib/meanpack-workspace': helper, '@/lib/meanpack-workspace-access': helper,
     '@/lib/site-activity': { gatherActivity: async () => activity },
