@@ -260,6 +260,30 @@ test('native Roomchang production releases freeze reviewed preview content and i
       } finally { cms.collections.services.config.access.update = allowed }
       for (const privateRoute of ['production-releases', 'production-release-events']) assert.equal((await invoke(privateRoute, { headers })).status, 403)
     })
+    await t.test('public reads resolve the tenant once without loading branding or modules', async () => {
+      const originalFind = cms.find
+      const tenantReads: Parameters<typeof cms.find>[0][] = []
+      const releaseReads: Parameters<typeof cms.find>[0][] = []
+      cms.find = (async (args: Parameters<typeof cms.find>[0]) => {
+        if (args.collection === 'tenants') tenantReads.push(args)
+        if (args.collection === 'production-releases') releaseReads.push(args)
+        return originalFind(args)
+      }) as typeof cms.find
+      try {
+        assert.equal((await publicDocs()).totalDocs, 1)
+        assert.equal(tenantReads.length, 1)
+        assert.deepEqual(tenantReads[0].where, { 'domains.domain': { equals: 'roomchang.serviettelab.com' } })
+        assert.deepEqual(tenantReads[0].select, { slug: true })
+        assert.equal(tenantReads[0].depth, 0)
+        assert.equal(tenantReads[0].limit, 1)
+        assert.equal(tenantReads[0].pagination, false)
+        assert.equal(releaseReads.length, 1)
+        assert.deepEqual(releaseReads[0].select, { snapshots: true, locales: true })
+        assert.equal((await invoke('production-content/services', {}, 'https://foreign.serviettelab.com')).status, 403)
+      } finally {
+        cms.find = originalFind
+      }
+    })
     await t.test('production reads implement equality filters, locale all and bounded pagination without trusting query tenant', async () => {
       assert.equal((await publicDocs('&where[slug][equals]=missing')).totalDocs, 0)
       assert.equal((await publicDocs('&where[slug][equals]=implant-fixture&limit=1&page=1&sort=-order')).totalDocs, 1)

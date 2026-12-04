@@ -3,6 +3,7 @@ import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import { APIError, commitTransaction, docAccessOperation, initTransaction, killTransaction, type CollectionSlug, type Endpoint, type Field, type PayloadRequest, type Where } from 'payload'
 import { CONTENT_COLLECTION_SLUGS, isCollectionEntitled } from './content-collections'
 import { getHostTenant } from './host-scope'
+import { getTenantIdentityByHost } from './get-tenant-by-host'
 import { lockEditorialDocument, canonicalEditorialID } from './editorial-lock'
 import { allowCMSBrowserWrite } from './cms-browser-security'
 import { getRoomchangPreviewPath } from './preview-routes'
@@ -31,10 +32,13 @@ function localeOf(req: PayloadRequest, allowAll = false): Locale | 'all' {
   if (!PRODUCTION_LOCALES.includes(locale as Locale) && !(allowAll && locale === 'all')) throw new APIError('Unsupported production locale.', 400)
   return locale as Locale | 'all'
 }
-async function roomchang(req: PayloadRequest) {
-  const tenant = await getHostTenant(req)
-  if (!tenant || tenant.slug !== 'roomchang') throw new APIError('Production publishing requires the Roomchang workspace host.', 403)
+function requireRoomchangTenant<T extends { slug: string }>(tenant: T | null): T {
+  if (tenant?.slug !== 'roomchang') throw new APIError('Production publishing requires the Roomchang workspace host.', 403)
   return tenant
+}
+
+async function roomchang(req: PayloadRequest) {
+  return requireRoomchangTenant(await getHostTenant(req))
 }
 
 /** Keep only public content. Populated tenant metadata and concurrency tokens never enter a release. */
@@ -299,7 +303,7 @@ async function readContentReleases(req: PayloadRequest, tenant: ID, collection: 
   let releasePage = 1
   for (;;) {
     const result = await req.payload.find({ collection: 'production-releases', where: releaseWhere(tenant, collection), limit: 1000, page: releasePage,
-      depth: 0, overrideAccess: true, req: cloneReq(req) })
+      select: { snapshots: true, locales: true }, depth: 0, overrideAccess: true, req: cloneReq(req) })
     records.push(...result.docs)
     if (!result.hasNextPage) return records
     releasePage++
@@ -311,7 +315,8 @@ const content: Endpoint['handler'] = async req => {
   const locale = localeOf(req, true)
   const fallback = req.searchParams?.get('fallback-locale') ?? 'en'
   if (!['none', 'en'].includes(fallback)) throw new APIError('Unsupported production fallback locale.', 400)
-  const tenant = await roomchang(req)
+  const host = req.headers.get('x-forwarded-host') ?? req.headers.get('host')
+  const tenant = requireRoomchangTenant(await getTenantIdentityByHost(req.payload, host).catch(() => null))
   const integer = (key: string, defaultValue: number, max: number) => {
     const raw = req.searchParams?.get(key)
     const value = raw == null ? defaultValue : Number(raw)

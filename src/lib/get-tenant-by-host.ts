@@ -13,6 +13,22 @@ export type TenantBranding = {
 export const normalizeHost = (raw: string | null | undefined): string =>
   (raw ?? '').split(':')[0].trim().toLowerCase()
 
+/** Resolve the host for a public content read without loading branding or entitlements. */
+export async function getTenantIdentityByHost(payload: Payload, rawHost: string | null | undefined) {
+  const host = normalizeHost(rawHost)
+  if (!host) return null
+  const { docs } = await payload.find({
+    collection: 'tenants',
+    where: { 'domains.domain': { equals: host } },
+    select: { slug: true },
+    depth: 0,
+    limit: 1,
+    pagination: false,
+    overrideAccess: true,
+  })
+  return docs[0] ?? null
+}
+
 /**
  * Resolve the tenant whose `domains` contains this host (host-based routing —
  * the successor to the old cms-platform's cms_domain). Returns null on the
