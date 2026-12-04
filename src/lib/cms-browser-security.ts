@@ -1,7 +1,7 @@
 import type { NextRequest } from 'next/server'
 
 type Environment = Record<string, string | undefined>
-const DEFAULT_ORIGINS = ['https://serviettelab.com', 'https://roomchang.serviettelab.com']
+const DEFAULT_ORIGINS = ['https://serviettelab.com', 'https://roomchang.serviettelab.com', 'https://wearenoch.serviettelab.com']
 const LOCAL_ORIGINS = ['http://localhost:3100', 'http://localhost:3110', 'http://roomchang.localhost:3110', 'http://127.0.0.1:3100']
 
 function normalizedOrigin(value: string, environment: Environment): string {

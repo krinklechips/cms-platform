@@ -10,6 +10,8 @@ import sharp from 'sharp'
 
 import { Users } from './collections/Users'
 import { MeanpackWebsites } from './collections/MeanpackWebsites'
+import { EnochEditorial } from './collections/EnochEditorial'
+import { SeoKeywordPlans } from './collections/SeoKeywordPlans'
 import { Media } from './collections/Media'
 import { MediaDirectories } from './collections/MediaDirectories'
 import { Tenants } from './collections/Tenants'
@@ -49,6 +51,7 @@ import { Invoices } from './collections/Invoices'
 import { EditorialAudit } from './collections/EditorialAudit'
 import { ProductionReleases, ProductionReleaseEvents } from './collections/ProductionReleases'
 import { productionPublishingEndpoints } from './lib/production-publishing'
+import { enochEditorialEndpoint } from './lib/enoch-editorial'
 import { getTenantByHost, normalizeHost } from './lib/get-tenant-by-host'
 import { withModuleGating } from './lib/module-gating'
 import { withHostScope } from './lib/host-scope'
@@ -145,6 +148,8 @@ export default buildConfig({
   },
   collections: [
     withHumanLabels(withHostScope(withModuleGating(withDrafts(MeanpackWebsites)))),
+    withHostScope(EnochEditorial),
+    SeoKeywordPlans,
     // Order defines nav-group order: site pages first, platform tools last.
     // withHostScope: on a tenant's own domain the admin lists only that
     // tenant's rows (see lib/host-scope.ts). No-op on serviettelab.com.
@@ -191,6 +196,7 @@ export default buildConfig({
   ].map(withMediaValidation).map(withEditorialConcurrency).map(withEditorialAudit),
   endpoints: [
     ...productionPublishingEndpoints,
+    enochEditorialEndpoint,
     // Public feature flags for the tenants' websites (e.g. the AI chatbot
     // only renders when its module is active). Hardened per Codex review:
     // exact host match, active modules only, returns ONLY module keys —
@@ -258,6 +264,8 @@ export default buildConfig({
       // get their own tenant and see only their own content.
       collections: {
         'meanpack-websites': {},
+        'enoch-pages': { tenantFieldOverrides: { access: { update: () => false }, admin: { readOnly: true } } },
+        'seo-keyword-plans': { customTenantField: true },
         pages: {},
         services: {},
         doctors: {},

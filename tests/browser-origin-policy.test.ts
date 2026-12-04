@@ -6,7 +6,7 @@ import { cmsPublicOrigin, trustedCMSOrigins } from '../src/lib/cms-browser-secur
 
 test('production browser trust contains explicit HTTPS CMS origins, never website domains or wildcards', () => {
   const environment = { NODE_ENV: 'production' }
-  assert.deepEqual(trustedCMSOrigins(environment), ['https://serviettelab.com', 'https://roomchang.serviettelab.com'])
+  assert.deepEqual(trustedCMSOrigins(environment), ['https://serviettelab.com', 'https://roomchang.serviettelab.com', 'https://wearenoch.serviettelab.com'])
   assert.equal(cmsPublicOrigin(environment), 'https://serviettelab.com')
   for (const value of ['http://serviettelab.com', 'https://trusted.invalid/path', 'https://user:password@trusted.invalid', 'https://trusted.invalid?secret=x']) {
     assert.throws(() => trustedCMSOrigins({ ...environment, CMS_TRUSTED_ORIGINS: value }), /CMS origins/)

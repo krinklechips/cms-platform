@@ -1,3 +1,4 @@
+import { ENOCH_PAGES_SLUG, ENOCH_TENANT_SLUG } from '@/collections/EnochEditorial'
 import { readMeanpackWebsite } from '@/lib/meanpack-workspace-access'
 import React from 'react'
 import Link from 'next/link'
@@ -12,6 +13,7 @@ import { withStatPageLinks } from '@/lib/stat-pages'
 import { withPageEditingLinks, withRoomchangPricingEditor } from '@/lib/page-editing-links'
 import { isCollectionEntitled } from '@/lib/content-collections'
 import { getMeanpackWorkspace, hasWorkspaceMembership, meanpackNavigation } from '@/lib/meanpack-workspace'
+import { readWorkspaceSeoPlan, SEO_KEYWORD_PLANS } from '@/lib/seo-keyword-plans'
 
 /**
  * Custom admin Nav — three cases:
@@ -102,6 +104,8 @@ const LINKS: [string, string][] = [
   ['Dashboard', '/admin'],
   ['Tenants', '/admin/collections/tenants'],
   ['Modules', '/admin/collections/modules'],
+  ['ENOCH website', `/admin/collections/${ENOCH_PAGES_SLUG}`],
+  ['SEO keywords', `/admin/collections/${SEO_KEYWORD_PLANS}`],
   ['Invoices', '/admin/collections/invoices'],
   ['Users', '/admin/collections/users'],
 ]
@@ -112,9 +116,14 @@ export const PlatformNav: React.FC<NavServerProps> = async (props) => {
     if (!props.payload || !props.i18n || !props.permissions) return <DefaultNav {...props} />
     const adminRoute = props.payload.config.routes.admin
     // Use the same visibility AND read-permission filtering as DefaultNav.
-    const scopedCollections = visibleCollections.filter(slug => slug !== 'meanpack-websites' || tenant?.slug === 'meanpack')
+    const scopedCollections = visibleCollections.filter(slug =>
+      slug !== SEO_KEYWORD_PLANS &&
+      (slug !== ENOCH_PAGES_SLUG || tenant?.slug === ENOCH_TENANT_SLUG) &&
+      (slug !== 'meanpack-websites' || tenant?.slug === 'meanpack'))
+    const isEnoch = tenant?.slug === ENOCH_TENANT_SLUG
+    const workspaceCollections = isEnoch ? scopedCollections.filter(slug => slug === ENOCH_PAGES_SLUG || slug === 'media') : scopedCollections
     const groups = groupNavItems([
-      ...props.payload.config.collections.filter((collection) => scopedCollections.includes(collection.slug)).map((entity) => ({ type: EntityType.collection as const, entity })),
+      ...props.payload.config.collections.filter((collection) => workspaceCollections.includes(collection.slug)).map((entity) => ({ type: EntityType.collection as const, entity })),
       ...props.payload.config.globals.filter((global) => props.visibleEntities?.globals?.includes(global.slug)).map((entity) => ({ type: EntityType.global as const, entity })),
     ], props.permissions, props.i18n)
     const navigation: TenantNavigationGroup[] = groups.map((group) => ({
@@ -130,8 +139,22 @@ export const PlatformNav: React.FC<NavServerProps> = async (props) => {
       ? await readMeanpackWebsite(props.payload, tenant, props.user as TypedUser) : null
     const tenantGroups = workspace ? meanpackNavigation(navigation, website?.id, adminRoute)
       : withPageEditingLinks(withStatPageLinks(navigation, adminRoute), adminRoute, props.locale?.code)
-    return <TenantNavigation groups={tenant?.slug === 'roomchang' ? withRoomchangPricingEditor(tenantGroups, adminRoute, props.locale?.code) : tenantGroups}
-      environment={workspace ? { label: workspace.environmentLabel, description: workspace.environmentDescription } : undefined}
+    const seoPlan = tenant && visibleCollections.includes(SEO_KEYWORD_PLANS)
+      ? await readWorkspaceSeoPlan(props.payload, tenant, props.user as TypedUser | undefined, props.req?.headers)
+      : null
+    const pageGroups = tenant?.slug === 'roomchang'
+      ? withRoomchangPricingEditor(tenantGroups, adminRoute, props.locale?.code)
+      : tenantGroups
+    return <TenantNavigation groups={seoPlan ? [...pageGroups, {
+      label: 'SEO',
+      items: [{
+        id: `nav-${SEO_KEYWORD_PLANS}`,
+        label: 'Included keywords',
+        href: `${adminRoute}/collections/${SEO_KEYWORD_PLANS}/${encodeURIComponent(String(seoPlan.id))}`,
+      }],
+    }] : pageGroups}
+      environment={isEnoch ? { label: 'ENOCH workspace', description: 'Publishing updates wearenoch.com. Drafts stay private.' }
+        : workspace ? { label: workspace.environmentLabel, description: workspace.environmentDescription } : undefined}
       footer={<PlatformBackLink payload={props.payload} user={props.user} />} />
   }
 
@@ -154,7 +177,9 @@ export const PlatformNav: React.FC<NavServerProps> = async (props) => {
         ...props,
         visibleEntities: {
           collections: (props.visibleEntities?.collections ?? []).filter(
-            (slug) => !PLATFORM_COLLECTIONS.has(slug) && (slug === 'media' || isCollectionEntitled(hostTenant!.enabledCollections, slug)),
+            (slug) => !PLATFORM_COLLECTIONS.has(slug) && (slug === 'media' || slug === SEO_KEYWORD_PLANS ||
+              (slug === ENOCH_PAGES_SLUG && hostTenant?.slug === ENOCH_TENANT_SLUG) ||
+              isCollectionEntitled(hostTenant?.enabledCollections, slug)),
           ),
           globals: props.visibleEntities?.globals ?? [],
         },

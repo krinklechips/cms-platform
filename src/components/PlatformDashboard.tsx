@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { Gutter } from '@payloadcms/ui'
 import type { Payload } from 'payload'
 import { OpenTenantContent } from './OpenTenantContent'
+import { ENOCH_CMS_ORIGIN, ENOCH_TENANT_SLUG } from '@/collections/EnochEditorial'
 
 /**
  * Serviette Labs HQ — the platform-owner cockpit.
@@ -185,7 +186,9 @@ export const PlatformDashboard: React.FC<Props> = async ({ payload, user, hostTe
                   {r.draft} / {r.sent} / {r.paid}
                 </td>
                 <td style={S.td}>
-                  <OpenTenantContent tenantId={r.id} collections={r.enabledCollections} />
+                  {r.slug === ENOCH_TENANT_SLUG && r.domains.includes(new URL(ENOCH_CMS_ORIGIN).hostname) ? (
+                    <a href={`${ENOCH_CMS_ORIGIN}/admin`} style={S.link}>Open workspace</a>
+                  ) : <OpenTenantContent tenantId={r.id} collections={r.enabledCollections} />}
                 </td>
               </tr>
             ))}
@@ -194,6 +197,7 @@ export const PlatformDashboard: React.FC<Props> = async ({ payload, user, hostTe
         <div style={S.totals}>
           Manage: <Link href="/admin/collections/tenants" prefetch={false} style={S.link}>Tenants</Link> ·{' '}
           <Link href="/admin/collections/modules" prefetch={false} style={S.link}>Modules</Link> ·{' '}
+          {!hostTenant && <><Link href="/admin/collections/seo-keyword-plans" prefetch={false} style={S.link}>SEO keywords</Link> ·{' '}</>}
           <Link href="/admin/collections/invoices" prefetch={false} style={S.link}>Invoices</Link> ·{' '}
           <Link href="/admin/collections/users" prefetch={false} style={S.link}>Users</Link>
         </div>

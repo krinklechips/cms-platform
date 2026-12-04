@@ -170,7 +170,8 @@ test('platform navigation preserves destinations and never prefetches logout', a
   assert.ok(navigation.PlatformNav)
   const links = internalLinks(await navigation.PlatformNav({ user: superAdmin }))
   assert.deepEqual(links.map(link => link.props.href), [
-    '/admin', '/admin/collections/tenants', '/admin/collections/modules', '/admin/collections/invoices', '/admin/collections/users', '/admin/logout',
+    '/admin', '/admin/collections/tenants', '/admin/collections/modules', '/admin/collections/enoch-pages', '/admin/collections/seo-keyword-plans',
+    '/admin/collections/invoices', '/admin/collections/users', '/admin/logout',
   ])
   for (const link of links) {
     assert.notEqual(link.type, 'a')
@@ -226,4 +227,106 @@ test('incomplete activity retains its retry and preview-only publishing warning'
   assert.match(html, /href="\/admin">Retry/)
   assert.match(html, /Recent edits unavailable/)
   assert.match(html, /Draft status unavailable/)
+})
+
+type SwitcherProps = {
+  payload: {
+    config: { routes: { admin: string } }
+    find: () => Promise<{ docs: { id: number; name: string; domains: { domain: string }[] }[] }>
+  }
+  user?: { roles?: string[] } | null
+}
+
+test('manager workspace switcher links only validated workspaces and retains tenant management for other tenants', async () => {
+  const exports: { PlatformBackLink?: (props: SwitcherProps) => Promise<React.ReactNode> } = {}
+  let resolvedHost: string | undefined
+  loadSource('../src/components/PlatformBackLink.tsx', exports, {
+    'next/headers': { headers: async () => new Headers({ host: 'cms.example', 'x-forwarded-host': 'roomchang.serviettelab.com' }) },
+    '@/lib/get-tenant-by-host': { getTenantIdentityByHost: async (_payload: unknown, host: string) => { resolvedHost = host; return { id: 1 } } },
+    '@/lib/cms-browser-security': {
+      cmsPublicOrigin: () => 'https://serviettelab.com',
+      trustedCMSOrigins: () => [
+        'https://serviettelab.com', 'https://roomchang.serviettelab.com', 'https://wearenoch.serviettelab.com', 'https://shared.example',
+      ],
+    },
+  })
+  const payload = {
+    config: { routes: { admin: '/admin' } },
+    find: async () => ({ docs: [
+      { id: 1, name: 'Roomchang', domains: [{ domain: 'roomchang.serviettelab.com' }] },
+      { id: 2, name: 'ENOCH', domains: [{ domain: 'wearenoch.com' }, { domain: 'wearenoch.serviettelab.com' }] },
+      { id: 3, name: 'Other tenant', domains: [{ domain: 'other.example' }] },
+      { id: 4, name: 'Shared host A', domains: [{ domain: 'shared.example' }] },
+      { id: 5, name: 'Shared host B', domains: [{ domain: 'shared.example' }] },
+    ] }),
+  }
+  const html = renderToStaticMarkup(await exports.PlatformBackLink!({ payload, user: superAdmin }))
+  assert.equal(resolvedHost, 'roomchang.serviettelab.com')
+  assert.match(html, /<details class="cms-workspace-switcher"><summary>Switch workspace<\/summary>/)
+  assert.match(html, /href="https:\/\/serviettelab\.com\/admin\/collections\/tenants">Manage tenants/)
+  assert.match(html, /aria-current="true">Roomchang/)
+  assert.match(html, /href="https:\/\/wearenoch\.serviettelab\.com\/admin">ENOCH/)
+  assert.match(html, /href="https:\/\/serviettelab\.com\/admin\/collections\/tenants\/3" aria-label="Manage Other tenant"/)
+  assert.match(html, /href="https:\/\/serviettelab\.com\/admin\/collections\/tenants\/4" aria-label="Manage Shared host A"/)
+  assert.doesNotMatch(html, /href="https:\/\/(?:roomchang\.serviettelab\.com|wearenoch\.com|other\.example|shared\.example)\//)
+
+  const { chromiumExecutable, closeTypographyBrowser, typographyPage } = await import('./fixtures/typography-browser')
+  if (!chromiumExecutable) return
+  const { adminHeaderCSS, adminHeaderMarkup } = await import('./fixtures/admin-header')
+  try {
+    for (const width of [320, 1440]) {
+      const markup = (await adminHeaderMarkup('English', true, width === 320))
+        .replace('<div class="cms-nav-footer">', html + '<div class="cms-nav-footer">')
+      const page = await typographyPage(markup, adminHeaderCSS, width)
+      const geometry = await page.evaluate<{ focused: boolean; opened: boolean; contained: boolean; summaryHeight: number }>(`(() => {
+        const panel = document.querySelector('.cms-workspace-switcher')
+        const summary = panel.querySelector('summary')
+        const nav = panel.closest('.cms-tenant-nav').getBoundingClientRect()
+        summary.focus()
+        summary.click()
+        const panelRect = panel.getBoundingClientRect()
+        return {
+          focused: document.activeElement === summary,
+          opened: panel.open,
+          contained: panelRect.left >= nav.left && panelRect.right <= nav.right && panel.scrollWidth <= Math.ceil(panel.clientWidth),
+          summaryHeight: summary.getBoundingClientRect().height
+        }
+      })()`)
+      assert.equal(geometry.focused, true)
+      assert.equal(geometry.opened, true)
+      assert.equal(geometry.contained, true)
+      assert.ok(geometry.summaryHeight >= 40)
+      await page.close()
+    }
+  } finally { await closeTypographyBrowser() }
+})
+
+test('workspace switcher skips ordinary accounts and unknown workspaces and keeps the management link when listing fails', async () => {
+  const exports: { PlatformBackLink?: (props: SwitcherProps) => Promise<React.ReactNode> } = {}
+  let tenantResolves = false
+  let hostReads = 0
+  let listReads = 0
+  loadSource('../src/components/PlatformBackLink.tsx', exports, {
+    'next/headers': { headers: async () => new Headers({ host: 'roomchang.serviettelab.com' }) },
+    '@/lib/get-tenant-by-host': {
+      getTenantIdentityByHost: async () => { hostReads++; return tenantResolves ? { id: 1 } : null },
+    },
+    '@/lib/cms-browser-security': {
+      cmsPublicOrigin: () => 'https://serviettelab.com',
+      trustedCMSOrigins: () => ['https://serviettelab.com'],
+    },
+  })
+  const payload = {
+    config: { routes: { admin: '/admin' } },
+    find: async () => { listReads++; throw new Error('Unavailable') },
+  }
+  assert.equal(await exports.PlatformBackLink!({ payload, user: { roles: ['tenant-admin'] } }), null)
+  assert.equal(hostReads, 0)
+  assert.equal(await exports.PlatformBackLink!({ payload, user: superAdmin }), null)
+  assert.equal(listReads, 0)
+
+  tenantResolves = true
+  const html = renderToStaticMarkup(await exports.PlatformBackLink!({ payload, user: superAdmin }))
+  assert.match(html, /href="https:\/\/serviettelab\.com\/admin\/collections\/tenants">Manage tenants/)
+  assert.equal(listReads, 1)
 })
