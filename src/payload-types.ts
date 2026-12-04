@@ -594,17 +594,8 @@ export interface SeoKeywordPlan {
 export interface Homepage {
   id: number;
   tenant?: (number | null) | Tenant;
-  /**
-   * The small rounded badge at the top-left of the hero (e.g. “Trusted Since 1996”).
-   */
   heroPill?: string | null;
-  /**
-   * Optional and off by default. Enables slide captions and per-slide CTA buttons only in the selected language; the trust pill and main CTA buttons are separate.
-   */
   showCaptions?: boolean | null;
-  /**
-   * The main action buttons over the hero (first one is the highlighted primary). Labels use the selected language; button membership, order and URLs are shared by all languages. Independent of Show captions.
-   */
   heroButtons?:
     | {
         label?: string | null;

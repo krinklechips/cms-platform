@@ -6,6 +6,7 @@ import { PublishingStatus as PublishingStatus_4f170ac3e9a486a1c232ad658ebe9a1b }
 import { AssignTenantFieldTrigger as AssignTenantFieldTrigger_1d0591e3cf4f332c83a86da13a0de59a } from '@payloadcms/plugin-multi-tenant/client'
 import { PublishWebsiteButton as PublishWebsiteButton_1de1c558c30dce546e3fe20afe0598c1 } from '../../../components/PublishWebsiteButton'
 import { RoomchangSaveDraftButton as RoomchangSaveDraftButton_40238f86dc5765a7f016791a083dd418 } from '../../../components/RoomchangSaveDraftButton'
+import { FieldHelpLabel as FieldHelpLabel_1e622b07e2f9e4c19bc69ce0dfca7eae } from '../../../components/FieldHelpLabel'
 import { HeroImageUrlPreview as HeroImageUrlPreview_7462301dd20d90072f654d047389192b } from '../../../components/ImageUrlPreview'
 import { PreviewPublishButton as PreviewPublishButton_195e97763028237bdc82d1a53c4245fc } from '../../../components/PreviewPublishButton'
 import { HomepageSingleRedirect as HomepageSingleRedirect_b28ab2a24502ab103566306601f21301 } from '../../../components/HomepageSingleRedirect'
@@ -44,6 +45,7 @@ export const importMap = {
   "@payloadcms/plugin-multi-tenant/client#AssignTenantFieldTrigger": AssignTenantFieldTrigger_1d0591e3cf4f332c83a86da13a0de59a,
   "/components/PublishWebsiteButton#PublishWebsiteButton": PublishWebsiteButton_1de1c558c30dce546e3fe20afe0598c1,
   "/components/RoomchangSaveDraftButton#RoomchangSaveDraftButton": RoomchangSaveDraftButton_40238f86dc5765a7f016791a083dd418,
+  "/components/FieldHelpLabel#FieldHelpLabel": FieldHelpLabel_1e622b07e2f9e4c19bc69ce0dfca7eae,
   "/components/ImageUrlPreview#HeroImageUrlPreview": HeroImageUrlPreview_7462301dd20d90072f654d047389192b,
   "/components/PreviewPublishButton#PreviewPublishButton": PreviewPublishButton_195e97763028237bdc82d1a53c4245fc,
   "/components/HomepageSingleRedirect#HomepageSingleRedirect": HomepageSingleRedirect_b28ab2a24502ab103566306601f21301,
