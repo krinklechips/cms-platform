@@ -109,6 +109,59 @@
   letter-spacing: 0;
 }
 
+.cms-field-help {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.cms-field-help__button {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--theme-elevation-700);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+
+  &:hover, &:focus-visible { background: var(--theme-elevation-100); }
+  &:focus-visible { outline: 2px solid var(--theme-elevation-650); }
+}
+
+.cms-field-help__popover {
+  inset: auto 12px 12px;
+  width: max-content;
+  max-width: min(32ch, calc(100vw - 24px));
+  padding: 10px 12px;
+  border: 1px solid var(--theme-elevation-250);
+  border-radius: 6px;
+  background: var(--theme-elevation-50);
+  color: var(--theme-text);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.16);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  white-space: normal;
+  text-align: start;
+}
+
+@supports (position-area: block-end) {
+  .cms-field-help__popover {
+    inset: auto;
+    margin: 4px;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+  }
+}
+
 [data-cms-content-typography]:lang(zh) {
   font-family: var(--cms-font-chinese, 'Noto Sans SC'), 'PingFang SC', 'Microsoft YaHei', sans-serif;
   font-size: 16px;

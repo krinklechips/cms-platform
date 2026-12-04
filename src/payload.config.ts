@@ -88,6 +88,7 @@ export default buildConfig({
     translations: {
       en: {
         general: {
+          locale: 'Content language',
           documentModified: 'A newer saved version is available',
           documentOutOfDate: 'This page was saved in another tab or by another editor. Reloading opens the latest saved version and discards unsaved changes in this tab.',
         },
