@@ -31,6 +31,7 @@ import { TenantNavBanner as TenantNavBanner_304bb971b02938ef7cdd47a194b274b2 } f
 import { TenantSelectionProvider as TenantSelectionProvider_d6d5f193a167989e2ee7d14202901e62 } from '@payloadcms/plugin-multi-tenant/rsc'
 import { PlatformDashboardView as PlatformDashboardView_7bcd8dc9bedbbcca09e7d406703d991d } from '../../../components/PlatformDashboardView'
 import { PricingWorkspace as PricingWorkspace_7579e3f75e09cc9463b45576c5258769 } from '../../../components/PricingWorkspace'
+import { TenantPagesView as TenantPagesView_600eab5f8fef81eac11b54051fd26aa3 } from '../../../components/TenantPagesView'
 import { CollectionCards as CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1 } from '@payloadcms/next/rsc'
 import { S3ClientUploadHandler as S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24 } from '@payloadcms/storage-s3/client'
 
@@ -69,6 +70,7 @@ export const importMap = {
   "@payloadcms/plugin-multi-tenant/rsc#TenantSelectionProvider": TenantSelectionProvider_d6d5f193a167989e2ee7d14202901e62,
   "/components/PlatformDashboardView#PlatformDashboardView": PlatformDashboardView_7bcd8dc9bedbbcca09e7d406703d991d,
   "/components/PricingWorkspace#PricingWorkspace": PricingWorkspace_7579e3f75e09cc9463b45576c5258769,
+  "/components/TenantPagesView#TenantPagesView": TenantPagesView_600eab5f8fef81eac11b54051fd26aa3,
   "@payloadcms/next/rsc#CollectionCards": CollectionCards_f9c02e79a4aed9a3924487c0cd4cafb1,
   "@payloadcms/storage-s3/client#S3ClientUploadHandler": S3ClientUploadHandler_f97aa6c64367fa259c5bc0567239ef24
 }

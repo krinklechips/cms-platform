@@ -53,6 +53,7 @@ import { ProductionReleases, ProductionReleaseEvents } from './collections/Produ
 import { productionPublishingEndpoints } from './lib/production-publishing'
 import { enochEditorialEndpoint } from './lib/enoch-editorial'
 import { getTenantByHost, normalizeHost } from './lib/get-tenant-by-host'
+import { TENANT_PAGES_PATH } from './lib/tenant-pages'
 import { withModuleGating } from './lib/module-gating'
 import { withHostScope } from './lib/host-scope'
 import { withHumanLabels } from './lib/collection-labels'
@@ -113,6 +114,7 @@ export default buildConfig({
       views: {
         dashboard: { Component: '/components/PlatformDashboardView#PlatformDashboardView' },
         roomchangPricing: { path: '/pricing', Component: '/components/PricingWorkspace#PricingWorkspace' },
+        tenantPages: { path: TENANT_PAGES_PATH, exact: true, Component: '/components/TenantPagesView#TenantPagesView' },
       },
       // Super-admin gets a slim Platform-only sidebar; tenant users get the
       // DefaultNav (their gated page groups). Nav override because admin.hidden

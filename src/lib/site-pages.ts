@@ -20,10 +20,10 @@ export const SITE_PAGES: SitePage[] = [
     page: "Home page",
     path: "/en",
     parts: [
-      { collection: "home-services", controls: "Small heading, section heading, view-all link label and the six shortcut labels below the statistics, in the selected language. Fixed icons, destinations and order remain in website code. This has a separate draft from Home Hero." },
       { collection: "homepage", controls: "Hero slide images, anchor position, preserve-full-image option, trust pill and main CTA buttons. Slide captions (eyebrow, headline, subtitle, description and per-slide CTA) appear only when Show captions is enabled for the selected language; off by default. Slide membership, images, order and CTA URLs are shared by all languages. Legacy imageSize is retained but unused." },
       { collection: "brand-logos", controls: "The scrolling logo marquee band directly under the hero (partner/manufacturer logos). Each row = one logo; `order` sets marquee sequence." },
       { collection: "site-stats", controls: "The four count-up numbers band under the marquee. ONLY four keys are read here: years_experience, specialist_dentists, branches_count, patients_treated (see…" },
+      { collection: "home-services", controls: "Small heading, section heading, view-all link label and the six shortcut labels below the statistics, in the selected language. Fixed icons, destinations and order remain in website code. This has a separate draft from Home Hero." },
       { collection: "feature-cards", controls: "The large image \"highlight\" cards below the 6 service icons (title, description, image, link, CTA label)." },
       { collection: "testimonials", controls: "The homepage patient-quote carousel uses author name, title, photo, quote and star rating. It shows explicitly featured quotes when any exist; otherwise it shows all published quotes. The full Patient Testimonials quote wall is not filtered by isFeatured." },
     ],

@@ -4,6 +4,7 @@ import { Gutter } from '@payloadcms/ui'
 import type { Payload } from 'payload'
 import { OpenTenantContent } from './OpenTenantContent'
 import { ENOCH_CMS_ORIGIN, ENOCH_TENANT_SLUG } from '@/collections/EnochEditorial'
+import { isPageWorkspace, tenantPagesHref } from '@/lib/tenant-pages'
 
 /**
  * Serviette Labs HQ — the platform-owner cockpit.
@@ -186,6 +187,9 @@ export const PlatformDashboard: React.FC<Props> = async ({ payload, user, hostTe
                   {r.draft} / {r.sent} / {r.paid}
                 </td>
                 <td style={S.td}>
+                  {!hostTenant && isPageWorkspace(r.slug) && <div>
+                    <Link href={tenantPagesHref(r.slug)} prefetch={false} style={S.link} aria-label={`Pages for ${r.name}`}>Pages</Link>
+                  </div>}
                   {r.slug === ENOCH_TENANT_SLUG && r.domains.includes(new URL(ENOCH_CMS_ORIGIN).hostname) ? (
                     <a href={`${ENOCH_CMS_ORIGIN}/admin`} style={S.link}>Open workspace</a>
                   ) : <OpenTenantContent tenantId={r.id} collections={r.enabledCollections} />}

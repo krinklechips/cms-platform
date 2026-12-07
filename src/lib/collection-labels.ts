@@ -31,6 +31,11 @@ export const COLLECTION_LABELS: Record<string, LabelEntry> = {
     description:
       "The home page banner: shared slide images and order, the trust pill and main buttons. Slide captions and per-slide buttons are optional, off by default, and enabled per selected language.",
   },
+  'home-services': {
+    singular: 'Services Section',
+    plural: 'Services Section',
+    description: 'The heading and six service shortcuts below the home page statistics.',
+  },
   'brand-logos': {
     singular: "Logo Strip Item",
     plural: "Logo Strip",
