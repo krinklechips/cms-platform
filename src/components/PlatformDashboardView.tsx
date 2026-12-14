@@ -1,3 +1,4 @@
+import { dentalCollections, getDentalWorkspace } from '@/lib/dental-workspaces'
 import { readMeanpackWebsite } from '@/lib/meanpack-workspace-access'
 import React from 'react'
 import Link from 'next/link'
@@ -93,6 +94,13 @@ export const PlatformDashboardView: React.FC<ViewProps> = async (props) => {
 
   let activity: Awaited<ReturnType<typeof gatherActivity>> = {
     recent: [], unpublished: [], unpublishedTotal: 0, incomplete: true,
+  }
+  const dental = getDentalWorkspace(hostTenant?.slug)
+  if (dental && hostTenant && payload) {
+    const collections = dentalCollections.filter(slug => hostTenant.enabledCollections.includes(slug))
+    if (!collections.length) return <Gutter><h2>{hostTenant.name}</h2><p>Website editing needs to be enabled for this workspace.</p></Gutter>
+    activity = await gatherActivity(payload as Payload, hostTenant.id, user, collections)
+    return <SiteActivityDashboard dental tenantName={hostTenant.name} siteUrl={dental.siteUrl} {...activity} />
   }
   const workspace = getMeanpackWorkspace(hostTenant?.slug)
   if (workspace && hostTenant && payload) {

@@ -77,12 +77,14 @@ export const gatherActivity = async (payload: Payload, tenantId: number | string
         ? `${getStatLabel(doc.key)} (${getStatPageSummary(doc.key)})`
         : (titleField ? doc[titleField] : undefined) ?? doc.title ?? doc.name
       const updatedAt = typeof doc.updatedAt === 'string' ? doc.updatedAt : ''
+      const configuredLabel = payload.collections[slug as CollectionSlug]?.config.labels?.singular
+      const label = typeof configuredLabel === 'string' ? configuredLabel : slug
       return {
         collection: slug,
         id: doc.id,
         title: typeof title === 'string' && title.trim() ? title : `#${doc.id}`,
         ...(slug === 'site-stats' && typeof doc.key === 'string' ? { href: getStatRecordHref(doc.key, doc.id) } : {}),
-        label: COLLECTION_LABELS[slug]?.singular ?? slug,
+        label: COLLECTION_LABELS[slug]?.singular ?? label,
         updatedAt,
         agoText: updatedAt ? agoText(updatedAt) : '',
       }

@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react'
 import { PublishButton, useDocumentInfo, useFormModified, useLocale } from '@payloadcms/ui'
+import { dentalCollections } from '../lib/dental-workspaces'
 import { useRoomchangWorkspace } from '../lib/roomchang-workspace'
 import { ProductionPublishButton } from './ProductionPublishButton'
 
@@ -33,6 +34,11 @@ const RoomchangPublishControls = () => {
 }
 
 // Payload owns permissions, validation and the locale-specific submit.
-export const PreviewPublishButton = () => useRoomchangWorkspace()
-  ? <RoomchangPublishControls />
-  : <PublishButton label="Publish to preview" />
+export const PreviewPublishButton = () => {
+  const roomchang = useRoomchangWorkspace()
+  const { collectionSlug } = useDocumentInfo()
+  if (dentalCollections.some(slug => slug === collectionSlug)) {
+    return <PublishButton label="Publish to website" localeLabel="Publish to website" />
+  }
+  return roomchang ? <RoomchangPublishControls /> : <PublishButton label="Publish to preview" />
+}

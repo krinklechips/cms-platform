@@ -31,6 +31,7 @@ import * as migration_20261201_120000_meanpack_interface_copy from './20261201_1
 import * as migration_20261202_140000_production_releases from './20261202_140000_production_releases';
 import * as migration_20261203_032014_roomchang_editing_pages from './20261203_032014_roomchang_editing_pages';
 import * as migration_20261204_074211_enoch_editorial_and_seo from './20261204_074211_enoch_editorial_and_seo';
+import * as migration_20261214_045844_dental_website_content from './20261214_045844_dental_website_content';
 
 export const migrations = [
   {
@@ -196,6 +197,11 @@ export const migrations = [
   {
     up: migration_20261204_074211_enoch_editorial_and_seo.up,
     down: migration_20261204_074211_enoch_editorial_and_seo.down,
-    name: '20261204_074211_enoch_editorial_and_seo'
+    name: '20261204_074211_enoch_editorial_and_seo',
+  },
+  {
+    up: migration_20261214_045844_dental_website_content.up,
+    down: migration_20261214_045844_dental_website_content.down,
+    name: '20261214_045844_dental_website_content'
   },
 ];

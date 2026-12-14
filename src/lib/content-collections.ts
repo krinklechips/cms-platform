@@ -9,6 +9,8 @@
  */
 export const CONTENT_COLLECTION_SLUGS = [
   'meanpack-websites',
+  'dental-page-copy',
+  'dental-products',
   'homepage',
   'home-services',
   'website-text',

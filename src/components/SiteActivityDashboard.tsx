@@ -1,6 +1,7 @@
 import React from 'react'
 import Link from 'next/link'
 import { Gutter } from '@payloadcms/ui'
+import { DENTAL_PRODUCTS } from '@/lib/dental-workspaces'
 import { UNMODELED_PAGES } from '@/lib/site-pages'
 import type { RecentDoc, UnpublishedDoc } from '@/lib/site-activity'
 
@@ -23,7 +24,8 @@ type Props = {
   tenantName?: string | null
   stagedProduction?: boolean
   siteUrl?: string
-  previewUrl: string
+  dental?: boolean
+  previewUrl?: string
   recent: RecentDoc[]
   unpublished: UnpublishedDoc[]
   unpublishedTotal: number
@@ -96,6 +98,7 @@ export const SiteActivityDashboard: React.FC<Props> = ({
   tenantName,
   stagedProduction = false,
   siteUrl,
+  dental = false,
   previewUrl,
   recent,
   unpublished,
@@ -107,10 +110,10 @@ export const SiteActivityDashboard: React.FC<Props> = ({
     <h2 style={S.h2}>{tenantName ?? 'Your website'}</h2>
     <div className="publishing-destination">
       <div>
-        <strong>{stagedProduction ? 'Publishing: Preview → Production' : 'Publishing: Preview only'}</strong>
-        <p>{stagedProduction ? 'Save a draft, publish it to preview, then use Publish to production in the editor when ready for the public website.' : 'Public website: not connected to CMS publishing'}</p>
+        <strong>{dental ? 'Website content' : stagedProduction ? 'Publishing: Preview → Production' : 'Publishing: Preview only'}</strong>
+        <p>{dental ? 'Use the sidebar to edit page headings and catalogue items. Drafts stay private.' : stagedProduction ? 'Save a draft, publish it to preview, then use Publish to production in the editor when ready for the public website.' : 'Public website: not connected to CMS publishing'}</p>
       </div>
-      <a style={S.subLink} href={previewUrl} target="_blank" rel="noreferrer">View preview website</a>
+      {previewUrl && <a style={S.subLink} href={previewUrl} target="_blank" rel="noreferrer">View preview website</a>}
       {siteUrl && (
         <>
           {' '}
@@ -164,7 +167,7 @@ export const SiteActivityDashboard: React.FC<Props> = ({
 
       <section style={S.panel}>
         <h3 style={S.panelTitle}>Add something new</h3>
-        {QUICK_ADD.map((q) => (
+        {(dental ? [{ collection: DENTAL_PRODUCTS, label: 'Product' }] : QUICK_ADD).map((q) => (
           <a key={q.collection} style={S.addBtn} href={`/admin/collections/${q.collection}/create`}>
             + {q.label}
           </a>
@@ -172,7 +175,7 @@ export const SiteActivityDashboard: React.FC<Props> = ({
       </section>
     </div>
 
-    {UNMODELED_PAGES.length > 0 && (
+    {!dental && UNMODELED_PAGES.length > 0 && (
       <details style={S.gapWrap}>
         <summary style={S.gapTitle}>Not yet editable ({UNMODELED_PAGES.length} website sections)</summary>
         <ul style={S.gapList}>

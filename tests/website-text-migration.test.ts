@@ -62,6 +62,9 @@ test('PostgreSQL adds only new text storage and retains old published, locale an
     await assert.rejects(()=>pool!.query("INSERT INTO website_text (tenant_id,page) VALUES ($1,'footer')",[tenant]),/unique|duplicate/i)
     await pool.query("INSERT INTO website_text (tenant_id,page) VALUES ($1,'navigation')",[tenant])
     await assert.rejects(()=>migration.down(args),/retained|Roll back/i)
+    // The historical migration assertions above run against their original schema.
+    // Native document locking uses the relation columns from the current config.
+    for (const later of migrations.slice(migrations.indexOf(migration) + 1)) await later.up(args)
     const config=await loadPayloadConfig()
     cms=await getPayload({key:randomUUID(),config:{...config,secret:'website-text-owned-pg-only',telemetry:false,
       db:postgresAdapter({pool:{},push:false}) as typeof config.db,typescript:{...config.typescript,autoGenerate:false},
