@@ -5,6 +5,7 @@ import { after, before, test } from 'node:test'
 import React, { act } from 'react'
 import { renderToStaticMarkup, renderToString } from 'react-dom/server'
 import ts from 'typescript'
+import { workspaceLinks } from '../src/lib/workspace-links'
 
 const { Window } = await import('happy-dom')
 const window = new Window({ url: 'https://roomchang.serviettelab.com/admin' })
@@ -96,7 +97,7 @@ for (const [host, name, src] of [
 
 type FindResult = { docs: Record<string, unknown>[] }
 type DashboardProps = {
-  payload?: { find: (args: { collection: string }) => Promise<FindResult> }
+  payload?: { config?: { routes: { admin: string } }; find: (args: { collection: string }) => Promise<FindResult> }
   user?: { roles?: string[] } | null
   hostTenant?: { id: number | string; name: string } | null
 }
@@ -110,7 +111,7 @@ const PlatformDashboard = dashboard.PlatformDashboard!
 
 const collections: Record<string, FindResult> = {
   tenants: { docs: [
-    { id: 1, name: 'Roomchang', slug: 'roomchang', domains: [{ domain: 'roomchang.example' }], subscriptions: [
+    { id: 1, name: 'Roomchang', slug: 'roomchang', domains: [{ domain: 'roomchang.com' }, { domain: 'roomchang.serviettelab.com' }], subscriptions: [
       { module: 10, active: true }, { module: { id: 11 }, monthlyPrice: 0 }, { module: 12, active: false, monthlyPrice: 900 },
     ] },
     { id: 2, name: 'Other workspace', slug: 'other', subscriptions: [{ module: 10, monthlyPrice: 25 }] },
@@ -120,7 +121,10 @@ const collections: Record<string, FindResult> = {
     { tenant: 1, status: 'draft' }, { tenant: { id: 1 }, status: 'sent' }, { tenant: 1, status: 'paid' }, { tenant: 2, status: 'paid' },
   ] },
 }
-const payload = { find: async ({ collection }: { collection: string }) => collections[collection] }
+const payload = {
+  config: { routes: { admin: '/admin' } },
+  find: async ({ collection }: { collection: string }) => collections[collection],
+}
 const superAdmin = { roles: ['super-admin'] }
 
 type LinkProps = { href?: string; prefetch?: boolean; children?: React.ReactNode }
@@ -133,31 +137,90 @@ function internalLinks(node: React.ReactNode): React.ReactElement<LinkProps>[] {
   ]
 }
 
-test('the platform cockpit stays super-admin-only, tenant-scoped, and preserves subscription and invoice totals', async () => {
+test('HQ reads only tenant identities and makes the appropriate workspace the main action', async () => {
   let reads = 0
   assert.equal(await PlatformDashboard({ payload: { find: async () => { reads++; throw new Error('Unexpected read') } }, user: { roles: ['tenant-admin'] } }), null)
   assert.equal(reads, 0)
-  const tree = await PlatformDashboard({ payload, user: superAdmin })
+
+  const calls: { collection: string }[] = []
+  const tree = await PlatformDashboard({
+    payload: { ...payload, find: async args => { calls.push(args); return payload.find(args) } },
+    user: superAdmin,
+  })
   const html = renderToStaticMarkup(tree)
-  assert.match(html, /2 tenants.*\$125\/mo subscribed/)
-  assert.match(html, /Website/)
-  assert.match(html, /Media/)
-  assert.match(html, /1 \/ 1 \/ 1/)
-  const links = internalLinks(tree)
-  assert.ok(links.some(link => link.props.href === '/admin/collections/tenants/1'))
-  for (const link of links) {
-    assert.notEqual(link.type, 'a')
-    assert.equal(link.props.prefetch, false)
-  }
+  assert.deepEqual(calls.map(call => call.collection), ['tenants'])
+  assert.deepEqual(calls[0], {
+    collection: 'tenants', sort: 'name', select: { name: true, domains: { domain: true } },
+    depth: 0, pagination: false, limit: 0, overrideAccess: false, user: superAdmin,
+  })
+  assert.match(html, /2 tenants/)
+  assert.match(html, /href="https:\/\/roomchang\.serviettelab\.com\/admin" aria-label="Open workspace for Roomchang"/)
+  assert.doesNotMatch(html, /href="https:\/\/roomchang\.com\/admin"|Invoices|Monthly subscription|1 \/ 1 \/ 1/)
+  assert.match(html, /href="\/admin\/collections\/tenants\/1\/details"/)
+  assert.match(html, /aria-label="Open workspace for Other workspace" href="\/admin\/collections\/tenants\/2\/details"/)
+  assert.ok(internalLinks(tree).every(link => link.type !== 'a' && link.props.prefetch === false))
+})
+
+test('a scoped tenant workspace preserves its existing summary without showing other tenants', async () => {
   const scoped = renderToStaticMarkup(await PlatformDashboard({ payload, user: superAdmin, hostTenant: { id: '1', name: 'Roomchang' } }))
   assert.match(scoped, /Roomchang.*workspace/)
   assert.doesNotMatch(scoped, /Other workspace|tenants\/2/)
   assert.match(scoped, /\$100/)
+  assert.match(scoped, /Website/)
+  assert.match(scoped, /Media/)
+  assert.match(scoped, /1 \/ 1 \/ 1/)
 })
 
-test('a failed cockpit query shows the existing fallback without taking down the dashboard', async () => {
-  const tree = await PlatformDashboard({ payload: { find: async () => { throw new Error('Database unavailable') } }, user: superAdmin })
-  assert.match(renderToStaticMarkup(tree), /Cockpit failed to load: Database unavailable/)
+test('failed HQ reads show an unavailable state instead of an empty directory', async () => {
+  const tree = await PlatformDashboard({ payload: { ...payload, find: async () => { throw new Error('Database unavailable') } }, user: superAdmin })
+  assert.match(renderToStaticMarkup(tree), /role="alert">Workspaces are unavailable/)
+})
+
+test('workspace URL selection excludes the platform origin and ambiguous CMS domains', () => {
+  const links = workspaceLinks([
+    { id: 1, domains: [{ domain: 'serviettelab.com' }, { domain: 'shared.example' }, { domain: 'enoch.example' }] },
+    { id: 2, domains: [{ domain: 'shared.example' }, { domain: 'tenant.example' }] },
+    { id: 3, domains: [{ domain: 'https://enoch.example' }] },
+  ], '/manage', { NODE_ENV: 'production', CMS_TRUSTED_ORIGINS: 'https://shared.example,https://enoch.example' })
+  assert.deepEqual([...links], [[1, { href: 'https://enoch.example/manage', host: 'enoch.example' }]])
+})
+
+test('tenant details use saved subscriptions and count only the selected tenant’s invoices', async () => {
+  type TenantViewFixture = {
+    doc: Record<string, unknown>
+    initPageResult: { req: { payload: object; user: { roles: string[] } } }
+  }
+  const details: { TenantDetailsView?: (props: TenantViewFixture) => Promise<React.ReactNode> } = {}
+  loadSource('../src/components/TenantDetailsView.tsx', details, {
+    '@payloadcms/ui': { Gutter: ({ children }: { children: React.ReactNode }) => children },
+    './OpenTenantContent': { OpenTenantContent: () => null },
+  })
+  const queryRequests: Record<string, unknown>[] = []
+  const req = { user: superAdmin, payload: {
+    config: { routes: { admin: '/admin' } },
+    find: async (args: Record<string, unknown>) => { queryRequests.push(args); return collections.modules },
+    count: async (args: { where: { status: { equals: string } } }) => {
+      queryRequests.push(args)
+      return { totalDocs: args.where.status.equals === 'paid' ? 2 : 0 }
+    },
+  } }
+  const doc = collections.tenants.docs[0]
+  assert.equal(await details.TenantDetailsView!({ doc, initPageResult: { req: { ...req, user: { roles: ['tenant-admin'] } } } }), null)
+  assert.equal(queryRequests.length, 0)
+  const markup = renderToStaticMarkup(await details.TenantDetailsView!({ doc, initPageResult: { req } }))
+  assert.equal(queryRequests.length, 4)
+  assert.deepEqual(queryRequests[0].where, { id: { in: [10, 11] } })
+  for (const args of queryRequests.slice(1)) {
+    assert.equal(args.collection, 'invoices')
+    assert.equal((args.where as { tenant: { equals: number } }).tenant.equals, 1)
+    assert.equal(args.overrideAccess, false)
+    assert.equal(args.req, req)
+  }
+  assert.match(markup, /Website.*\$100\.00 \/ mo/)
+  assert.match(markup, /Media.*\$0\.00 \/ mo/)
+  assert.match(markup, /Monthly subscription<\/dt><dd>\$100\.00/)
+  assert.match(markup, /Paid<\/dt><dd>2/)
+  assert.match(markup, /href="\/admin\/collections\/invoices\?where%5Btenant%5D%5Bequals%5D=1"/)
 })
 
 test('platform navigation preserves destinations and never prefetches logout', async () => {

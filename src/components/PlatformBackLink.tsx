@@ -1,7 +1,8 @@
 import React from 'react'
 import { headers as nextHeaders } from 'next/headers'
 import type { Payload } from 'payload'
-import { cmsPublicOrigin, trustedCMSOrigins } from '@/lib/cms-browser-security'
+import { cmsPublicOrigin } from '@/lib/cms-browser-security'
+import { tenantRecordHref, workspaceLinks } from '@/lib/workspace-links'
 import { getTenantIdentityByHost } from '@/lib/get-tenant-by-host'
 
 type ServerProps = {
@@ -21,11 +22,6 @@ export const PlatformBackLink: React.FC<ServerProps> = async ({ payload, user })
   const adminRoute = payload.config.routes.admin
   const platform = cmsPublicOrigin()
   const manageTenants = `${platform}${adminRoute}/collections/tenants`
-  const allowedOrigins = new Map(
-    trustedCMSOrigins()
-      .filter(origin => origin !== platform)
-      .map(origin => [new URL(origin).hostname, origin]),
-  )
   const tenants = await payload.find({
     collection: 'tenants',
     depth: 0,
@@ -36,16 +32,7 @@ export const PlatformBackLink: React.FC<ServerProps> = async ({ payload, user })
     overrideAccess: true,
   }).then(result => result.docs).catch(() => [])
 
-  // A hostname shared by multiple records cannot safely select a workspace.
-  const owners = new Map<string, Set<number | string>>()
-  for (const tenant of tenants) {
-    for (const { domain } of tenant.domains ?? []) {
-      if (!allowedOrigins.has(domain)) continue
-      const tenantIDs = owners.get(domain) ?? new Set<number | string>()
-      tenantIDs.add(tenant.id)
-      owners.set(domain, tenantIDs)
-    }
-  }
+  const links = workspaceLinks(tenants, adminRoute)
 
   return (
     <details className="cms-workspace-switcher">
@@ -54,9 +41,8 @@ export const PlatformBackLink: React.FC<ServerProps> = async ({ payload, user })
         <li><a href={manageTenants}>Manage tenants</a></li>
         {tenants.map(tenant => {
           const active = String(tenant.id) === String(current.id)
-          const domain = tenant.domains?.find(entry => owners.get(entry.domain)?.size === 1)?.domain
-          const workspace = domain && allowedOrigins.get(domain)
-          const href = workspace ? `${workspace}${adminRoute}` : `${manageTenants}/${encodeURIComponent(String(tenant.id))}`
+          const workspace = links.get(tenant.id)
+          const href = workspace?.href ?? `${platform}${tenantRecordHref(adminRoute, tenant.id)}`
 
           return (
             <li key={tenant.id}>

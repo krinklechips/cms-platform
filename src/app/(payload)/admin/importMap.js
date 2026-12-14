@@ -19,6 +19,7 @@ import { WebsiteTextFields as WebsiteTextFields_fad1b0f1b34cb78abebdb565ee278802
 import { MediaUploadFolder as MediaUploadFolder_b0a91ac00b148fa94508d209a5ea9448 } from '../../../components/MediaFolders'
 import { MediaFolderBrowser as MediaFolderBrowser_b0a91ac00b148fa94508d209a5ea9448 } from '../../../components/MediaFolders'
 import { WatchTenantCollection as WatchTenantCollection_1d0591e3cf4f332c83a86da13a0de59a } from '@payloadcms/plugin-multi-tenant/client'
+import { TenantDetailsView as TenantDetailsView_bfeeca0a842aaef588cc176171051ef9 } from '../../../components/TenantDetailsView'
 import { AuditChanges as AuditChanges_7e9623af6577f0c39e521fa072d3a2d3 } from '../../../components/AuditChanges'
 import { DentalInventoryField as DentalInventoryField_18c848451507ea7f3f486dec3c20db41 } from '../../../components/DentalInventoryField'
 import { PlatformNav as PlatformNav_d93cd8bf9ab6123ede6430df10ac9859 } from '../../../components/PlatformNav'
@@ -58,6 +59,7 @@ export const importMap = {
   "/components/MediaFolders#MediaUploadFolder": MediaUploadFolder_b0a91ac00b148fa94508d209a5ea9448,
   "/components/MediaFolders#MediaFolderBrowser": MediaFolderBrowser_b0a91ac00b148fa94508d209a5ea9448,
   "@payloadcms/plugin-multi-tenant/client#WatchTenantCollection": WatchTenantCollection_1d0591e3cf4f332c83a86da13a0de59a,
+  "/components/TenantDetailsView#TenantDetailsView": TenantDetailsView_bfeeca0a842aaef588cc176171051ef9,
   "/components/AuditChanges#AuditChanges": AuditChanges_7e9623af6577f0c39e521fa072d3a2d3,
   "/components/DentalInventoryField#DentalInventoryField": DentalInventoryField_18c848451507ea7f3f486dec3c20db41,
   "/components/PlatformNav#PlatformNav": PlatformNav_d93cd8bf9ab6123ede6430df10ac9859,

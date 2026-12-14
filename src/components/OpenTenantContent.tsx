@@ -3,7 +3,7 @@
 import React from 'react'
 
 /**
- * "Open content" dropdown on each HQ cockpit tenant row: pick a content area
+ * Tenant content picker: pick a content area
  * → the multi-tenant selector cookie is set to that tenant and the collection
  * list opens, already scoped. (Cleaner than a wall of buttons — per Enoch.)
  */
@@ -46,7 +46,8 @@ const label = (slug: string): string =>
 export const OpenTenantContent: React.FC<{
   tenantId: number | string
   collections: string[]
-}> = ({ tenantId, collections }) => {
+  adminRoute?: string
+}> = ({ tenantId, collections, adminRoute = '/admin' }) => {
   const all = [...collections, 'media']
 
   if (!collections.length) {
@@ -55,6 +56,7 @@ export const OpenTenantContent: React.FC<{
 
   return (
     <select
+      aria-label="Open tenant content"
       defaultValue=""
       style={{
         padding: '4px 8px',
@@ -69,7 +71,9 @@ export const OpenTenantContent: React.FC<{
         const slug = e.target.value
         if (!slug) return
         document.cookie = `payload-tenant=${tenantId};path=/;max-age=${60 * 60 * 24 * 30}`
-        window.location.href = `/admin/collections/${slug}`
+        // Reload so Payload initializes the destination with its new tenant cookie.
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+        window.location.href = `${adminRoute}/collections/${slug}`
       }}
     >
       <option value="" disabled>

@@ -73,8 +73,8 @@ export const AdminLogo: React.FC = () => {
     )
   }
 
-  // eslint-disable-next-line @next/next/no-img-element
   return (
+    // eslint-disable-next-line @next/next/no-img-element
     <img
       src={brand.wordmarkSrc}
       alt={brand.name}
@@ -87,16 +87,17 @@ export const AdminLogo: React.FC = () => {
 export const AdminIcon: React.FC = () => {
   const brand = useBrand()
   if (!brand) return <span style={{ height: 18, width: 18 }} aria-hidden="true" />
-  // eslint-disable-next-line @next/next/no-img-element
   return (
+    // eslint-disable-next-line @next/next/no-img-element
     <img
       src={brand.markSrc ?? brand.wordmarkSrc}
       alt={brand.name}
+      className={brand.markSrc ? undefined : 'cms-admin-wordmark'}
       width={18}
       height={18}
       style={{
         display: 'block', width: '100%', height: '100%',
-        objectFit: brand.markSrc ? 'contain' : 'cover', objectPosition: 'left',
+        objectFit: brand.markSrc ? 'contain' : undefined, objectPosition: 'left',
       }}
     />
   )

@@ -132,8 +132,7 @@ export const PlatformDashboardView: React.FC<ViewProps> = async (props) => {
   if (user?.roles?.includes('super-admin')) {
     return (
       <>
-        {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-        <PlatformDashboard payload={payload as any} user={user} hostTenant={hostTenant} />
+        <PlatformDashboard payload={payload as Payload | undefined} user={user} hostTenant={hostTenant} />
         {board}
       </>
     )

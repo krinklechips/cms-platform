@@ -1,22 +1,19 @@
 import React from 'react'
 import Link from 'next/link'
 import { Gutter } from '@payloadcms/ui'
-import type { Payload } from 'payload'
+import type { Payload, TypedUser } from 'payload'
 import { OpenTenantContent } from './OpenTenantContent'
+import { tenantRecordHref, TENANT_DETAILS_PATH, workspaceLinks } from '@/lib/workspace-links'
 import { ENOCH_CMS_ORIGIN, ENOCH_TENANT_SLUG } from '@/collections/EnochEditorial'
 
 /**
- * Serviette Labs HQ — the platform-owner cockpit.
- *
- * Rendered via admin.components.beforeDashboard, the slot verified to support
- * an async RSC receiving `payload` + `user` as serverProps inside the
- * auth-protected Dashboard (unlike graphics.Logo, which white-screened).
- * Renders ONLY for super-admins; tenant users see nothing extra.
+ * Platform-owner dashboard. The HQ directory and the existing scoped
+ * summary are available only to super-admins.
  */
 
 type Props = {
   payload?: Payload
-  user?: { roles?: string[] } | null
+  user?: TypedUser | null
   /** When the admin is opened on a tenant's own domain, scope the cockpit to
    *  that tenant — other tenants must not appear there (Enoch, 2026-08-18). */
   hostTenant?: { id: number | string; name: string } | null
@@ -57,8 +54,72 @@ const S: Record<string, React.CSSProperties> = {
   link: { color: 'inherit' },
 }
 
+async function renderWorkspaceDirectory(payload: Payload, user: TypedUser) {
+  const adminRoute = payload.config.routes.admin
+  try {
+    const { docs: tenants } = await payload.find({
+      collection: 'tenants',
+      sort: 'name',
+      select: { name: true, domains: { domain: true } },
+      depth: 0,
+      pagination: false,
+      limit: 0,
+      overrideAccess: false,
+      user,
+    })
+    const links = workspaceLinks(tenants, adminRoute)
+
+    return (
+      <Gutter>
+        <main className="cms-hq-directory">
+          <header className="cms-hq-directory__header">
+            <h1>Workspaces</h1>
+            <p>{tenants.length} {tenants.length === 1 ? 'tenant' : 'tenants'}</p>
+          </header>
+          {tenants.length ? (
+            <ul className="cms-hq-directory__list" aria-label="Tenant workspaces">
+              {tenants.map(tenant => {
+                const workspace = links.get(tenant.id)
+                const details = tenantRecordHref(adminRoute, tenant.id) + TENANT_DETAILS_PATH
+                return (
+                  <li key={tenant.id} className="cms-hq-directory__row">
+                    <div className="cms-hq-directory__identity">
+                      <h2>{tenant.name}</h2>
+                      <p>{workspace?.host ?? 'CMS address unavailable'}</p>
+                    </div>
+                    <div className="cms-hq-directory__actions">
+                      {workspace ? (
+                        <>
+                          <Link href={details} prefetch={false} aria-label={`Details for ${tenant.name}`}>Tenant details</Link>
+                          <a className="cms-hq-directory__open" href={workspace.href} aria-label={`Open workspace for ${tenant.name}`}>
+                            Open workspace
+                          </a>
+                        </>
+                      ) : (
+                        <Link className="cms-hq-directory__open" href={details} prefetch={false} aria-label={`Open workspace for ${tenant.name}`}>
+                          Open workspace
+                        </Link>
+                      )}
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : <p>No tenant workspaces yet.</p>}
+        </main>
+      </Gutter>
+    )
+  } catch {
+    return <Gutter><main className="cms-hq-directory">
+      <h1>Workspaces</h1>
+      <p role="alert">Workspaces are unavailable. Refresh the page to try again.</p>
+    </main></Gutter>
+  }
+}
+
 export const PlatformDashboard: React.FC<Props> = async ({ payload, user, hostTenant }) => {
   if (!payload || !user?.roles?.includes('super-admin')) return null
+  if (!hostTenant) return renderWorkspaceDirectory(payload, user)
 
   let rows
   try {
@@ -69,15 +130,13 @@ export const PlatformDashboard: React.FC<Props> = async ({ payload, user, hostTe
     ])
 
     // Tenant-domain visit → cockpit shows ONLY that tenant.
-    const tenants = hostTenant
-      ? { ...allTenants, docs: allTenants.docs.filter((t) => String(t.id) === String(hostTenant.id)) }
-      : allTenants
+    const tenants = allTenants.docs.filter(t => String(t.id) === String(hostTenant.id))
 
     const modById = new Map(
       modules.docs.map((m) => [String(m.id), m as { name?: string; defaultMonthlyPrice?: number }]),
     )
 
-    rows = tenants.docs.map((t) => {
+    rows = tenants.map((t) => {
       const tenant = t as {
         id: number | string
         name: string
@@ -133,21 +192,10 @@ export const PlatformDashboard: React.FC<Props> = async ({ payload, user, hostTe
   return (
     <Gutter>
       <div style={S.wrap}>
-        <h2 style={S.h2}>{hostTenant ? `${hostTenant.name} — workspace` : 'Serviette Labs — HQ'}</h2>
+        <h2 style={S.h2}>{hostTenant.name} — workspace</h2>
         <p style={S.sub}>
-          {hostTenant ? (
-            <>
-              tenant workspace (this domain) · full platform view at{' '}
-              <a href="https://serviettelab.com/admin" style={S.link}>
-                serviettelab.com/admin
-              </a>
-            </>
-          ) : (
-            <>
-              {rows.length} tenant{rows.length === 1 ? '' : 's'}
-              {anyPrices ? ` · ${fmtUSD(totalMRR)}/mo subscribed` : ' · module prices not set yet'} · platform view
-            </>
-          )}
+          tenant workspace (this domain) · full platform view at{' '}
+          <a href="https://serviettelab.com/admin" style={S.link}>serviettelab.com/admin</a>
         </p>
         <table style={S.table}>
           <thead>
@@ -197,7 +245,6 @@ export const PlatformDashboard: React.FC<Props> = async ({ payload, user, hostTe
         <div style={S.totals}>
           Manage: <Link href="/admin/collections/tenants" prefetch={false} style={S.link}>Tenants</Link> ·{' '}
           <Link href="/admin/collections/modules" prefetch={false} style={S.link}>Modules</Link> ·{' '}
-          {!hostTenant && <><Link href="/admin/collections/seo-keyword-plans" prefetch={false} style={S.link}>SEO keywords</Link> ·{' '}</>}
           <Link href="/admin/collections/invoices" prefetch={false} style={S.link}>Invoices</Link> ·{' '}
           <Link href="/admin/collections/users" prefetch={false} style={S.link}>Users</Link>
         </div>

@@ -1,4 +1,5 @@
 import type { CollectionBeforeChangeHook, CollectionConfig, Where } from 'payload'
+import { TENANT_DETAILS_PATH } from '../lib/workspace-links'
 
 const isSuperAdmin = (user: unknown): boolean =>
   Boolean((user as { roles?: string[] } | null)?.roles?.includes('super-admin'))
@@ -69,6 +70,17 @@ export const Tenants: CollectionConfig = {
     group: 'Platform',
     useAsTitle: 'name',
     hidden: ({ user }) => !isSuperAdmin(user),
+    components: {
+      views: {
+        edit: {
+          details: {
+            Component: '/components/TenantDetailsView#TenantDetailsView',
+            path: TENANT_DETAILS_PATH,
+            tab: { label: 'Modules & billing', order: 100 },
+          },
+        },
+      },
+    },
   },
   access: {
     read: ({ req: { user } }): boolean | Where => {
