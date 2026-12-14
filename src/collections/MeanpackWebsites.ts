@@ -3,13 +3,13 @@ import type { MeanpackWebsite } from '../payload-types'
 import copyKeys from './meanpack-copy-keys.json'
 import { prepareMeanpackPublication, validateMeanpackPublication } from './meanpack-publication'
 import { validateMeanpackInterface } from './meanpack-interface'
-import { MEANPACK_SECTIONS, type MeanpackSection } from '../lib/meanpack-workspace'
+import { MEANPACK_SECTIONS, meanpackPageFieldClass, type MeanpackPageKey, type MeanpackSection } from '../lib/meanpack-workspace'
 
 const text = (name: string, localized = false): TextField => ({ name, type: 'text', localized })
 const description: Field = { name: 'description', type: 'textarea', localized: true }
 const image = (name: string, required = true): UploadField => ({ name, type: 'upload', relationTo: 'media', required })
-const list = (name: string, fields: Field[]): ArrayField => ({ name, type: 'array', fields, admin: { initCollapsed: true,
-  components: { RowLabel: '/components/MeanpackRowLabel#MeanpackRowLabel' } },
+const listAdmin = { initCollapsed: true, components: { RowLabel: '/components/MeanpackRowLabel#MeanpackRowLabel' } }
+const list = (name: string, fields: Field[]): ArrayField => ({ name, type: 'array', fields, admin: listAdmin,
   validate: async (value, options) => {
     const native = await validations.array(value, options)
     if (native !== true) return native
@@ -17,9 +17,22 @@ const list = (name: string, fields: Field[]): ArrayField => ({ name, type: 'arra
     const slugs = value.map(row => (row as { slug?: unknown } | null)?.slug).filter(Boolean)
     return new Set(slugs).size === slugs.length || 'Each item needs a different web address or phase identifier.'
   } })
+const pageList = (name: string, fields: Field[], ...pages: MeanpackPageKey[]): ArrayField => ({
+  ...list(name, fields), admin: { ...listAdmin, className: meanpackPageFieldClass(...pages) },
+})
 const title = text('title', true)
 const slug: TextField = { name: 'slug', type: 'text', required: true, validate: (v: unknown) => typeof v === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v) || 'Use lowercase words separated by dashes.' }
-const copyPrefixes = ['home', 'orchard', 'harvest', 'qualityStory', 'qualityNote', 'preparation', 'crops', 'shipment', 'products', 'services', 'facility', 'quality', 'about', 'gallery', 'partnerships', 'enquiry', 'privacy']
+const copyGroups = {
+  home: 'home', orchard: 'home', harvest: 'home', qualityStory: 'home', qualityNote: 'home',
+  preparation: 'home', crops: 'home', shipment: 'home', products: 'products', services: 'services',
+  facility: 'facility', quality: 'quality', about: 'about', gallery: 'gallery',
+  partnerships: 'partnerships', enquiry: 'partnerships', privacy: 'privacy',
+} as const satisfies Record<string, MeanpackPageKey>
+const scenePages = {
+  heroFilm: ['home'], heroPoster: ['home'], orchard: ['home'], orchardPortrait: ['home'],
+  harvest: ['home'], harvestDetail: ['home'], qualityBunch: ['home', 'quality'],
+  qualityClose: ['home', 'quality'], about: ['about'],
+} as const satisfies Record<string, readonly MeanpackPageKey[]>
 const remaining = new Set(copyKeys)
 const copyLabels: Record<string, string> = { home: 'Home page introduction', orchard: 'Orchard story', harvest: 'Harvest story',
   qualityStory: 'Quality story', qualityNote: 'Buyer requirements note', preparation: 'Packing introduction', crops: 'Featured crops',
@@ -28,11 +41,13 @@ const copyLabels: Record<string, string> = { home: 'Home page introduction', orc
 const businessTab = (key: MeanpackSection, fields: Field[], description: string) => ({
   label: MEANPACK_SECTIONS.find(section => section.key === key)!.label, fields, description,
 })
-const copyFields: Field[] = copyPrefixes.map(prefix => {
+const copyFields: Field[] = Object.entries(copyGroups).map(([prefix, page]) => {
   const keys = [...remaining].filter(key => key.startsWith(prefix))
   keys.forEach(key => remaining.delete(key))
   return {
-    type: 'collapsible', label: copyLabels[prefix], admin: { initCollapsed: true },
+    type: 'collapsible', label: copyLabels[prefix], admin: {
+      initCollapsed: true, className: meanpackPageFieldClass(page),
+    },
     fields: keys.map(name => ({ name, type: 'textarea', localized: true, required: true,
       label: name.slice(prefix.length).replace(/([A-Z])/g, ' $1').trim() || name })),
   }
@@ -45,8 +60,7 @@ export const MeanpackWebsites: CollectionConfig = {
   labels: { singular: 'Mean Pack website', plural: 'Mean Pack website' },
   indexes: [{ fields: ['tenant'], unique: true }],
   admin: { group: 'Website', useAsTitle: 'name', defaultColumns: ['name', '_status', 'updatedAt'],
-    components: { edit: { PublishButton: '/components/PublishWebsiteButton#PublishWebsiteButton',
-      beforeDocumentControls: ['/components/MeanpackSectionEntry#MeanpackSectionEntry'] } },
+    components: { edit: { PublishButton: '/components/PublishWebsiteButton#PublishWebsiteButton' } },
     description: 'Edit the Mean Pack website here. Save a draft to review changes; Publish makes them visible on the website within one minute.' },
   access: { read: () => true },
   hooks: {
@@ -67,8 +81,9 @@ export const MeanpackWebsites: CollectionConfig = {
     }],
   },
   fields: [
-    { name: 'name', type: 'text', required: true, defaultValue: 'Mean Pack website' },
-    { type: 'tabs', tabs: [
+    { name: 'pageHeading', type: 'ui', admin: { components: { Field: '/components/MeanpackSectionEntry#MeanpackSectionEntry' } } },
+    { name: 'name', type: 'text', required: true, defaultValue: 'Mean Pack website', admin: { className: meanpackPageFieldClass() } },
+    { type: 'tabs', admin: { className: 'meanpack-business-tabs' }, tabs: [
       businessTab('pages', [{ name: 'copy', type: 'group', fields: copyFields }], 'Edit existing website wording in the selected content language. The public site remains unchanged until you publish.'),
       businessTab('shared', [{ name: 'ui', label: 'Shared website text', type: 'json', localized: true,
         validate: (value, { data }) => validateMeanpackInterface(value, (data as Partial<MeanpackWebsite> | undefined)?._status === 'published'),
@@ -83,12 +98,16 @@ export const MeanpackWebsites: CollectionConfig = {
         image('logo'),
       ], 'Phone, email, messaging links, company names and logo are shared. Translate the business address in each language. These details are used for buyer and grower enquiries.'),
       businessTab('gallery', [
-        list('media', [slug, { name: 'kind', type: 'select', required: true, options: ['photo', 'video'] },
+        pageList('media', [slug, { name: 'kind', type: 'select', required: true, options: ['photo', 'video'] },
           { name: 'category', type: 'select', required: true, options: ['orchard', 'visit', 'harvest', 'quality', 'films', 'library'] },
           { name: 'file', type: 'upload', relationTo: 'media', required: true }, image('poster', false), title, description,
-          { name: 'published', label: 'Show in Gallery', type: 'checkbox', defaultValue: true }]),
-        { name: 'scenes', type: 'group', fields: ['heroFilm', 'heroPoster', 'orchard', 'orchardPortrait', 'harvest', 'harvestDetail', 'qualityBunch', 'qualityClose', 'about'].map(name => image(name)) },
-        list('galleryChapters', [slug, title, description]),
+          { name: 'published', label: 'Show in Gallery', type: 'checkbox', defaultValue: true }], 'gallery'),
+        { name: 'scenes', type: 'group', label: 'Page photos & film',
+          admin: { className: meanpackPageFieldClass('home', 'quality', 'about') },
+          fields: Object.entries(scenePages).map(([name, pages]) => ({
+            ...image(name), admin: { className: meanpackPageFieldClass(...pages) },
+          })) },
+        pageList('galleryChapters', [slug, title, description], 'gallery'),
       ], 'Photos, films, chapter order and Gallery visibility are shared across languages. Translate captions and linked image alternative text for each language.'),
       businessTab('crops', [{ ...list('products', [slug, text('name', true), text('summary', true), description,
         { name: 'image', type: 'upload', relationTo: 'media', required: true },
@@ -102,10 +121,10 @@ export const MeanpackWebsites: CollectionConfig = {
           { name: 'phase', type: 'select', options: ['receive', 'prepare', 'pack', 'protect', 'dispatch'], required: true }, { ...text('icon_key'), admin: { hidden: true } }]),
       ], 'The five existing phases organize the packing process. Stage order and phase assignments are shared; translate stage headings and descriptions in each language.'),
       businessTab('quality', [
-        list('capabilities', [text('mark'), title, description]),
-        list('qualityChecks', [title, description]),
-        list('principles', [title, description]),
-        list('routeSteps', [title]),
+        pageList('capabilities', [text('mark'), title, description], 'facility'),
+        pageList('qualityChecks', [title, description], 'quality'),
+        pageList('principles', [title, description], 'partnerships'),
+        pageList('routeSteps', [title], 'home', 'facility'),
       ], 'Edit the existing capabilities, quality checks, business principles and produce journey. List order is shared; headings and descriptions use the selected language.'),
     ] },
   ],

@@ -12,6 +12,7 @@ test('business tabs preserve every existing stored path, localization rule and d
   const contracts: Record<string, unknown>[] = []
   function scan(fields: typeof MeanpackWebsites.fields, prefix = '') {
     for (const field of fields) {
+      if (field.type === 'ui') continue
       if (field.type === 'tabs') for (const tab of field.tabs) scan(tab.fields, prefix)
       else if ('name' in field) {
         const path = prefix + field.name
@@ -30,7 +31,8 @@ test('business tabs preserve every existing stored path, localization rule and d
     assert.equal(tabs.tabs[section.tabIndex].label, section.label)
     assert.ok(tabs.tabs[section.tabIndex].description, section.key)
   }
-  assert.ok(MeanpackWebsites.admin?.components?.edit?.beforeDocumentControls?.includes('/components/MeanpackSectionEntry#MeanpackSectionEntry'))
+  const heading = MeanpackWebsites.fields.find(field => field.type === 'ui')
+  assert.equal(heading?.admin?.components?.Field, '/components/MeanpackSectionEntry#MeanpackSectionEntry')
 })
 
 function load(name: string, ui: Record<string, unknown>, navigation: Record<string, unknown> = {}) {
@@ -55,15 +57,26 @@ test('section entry activates the native tab once, preserves unsaved text and ha
   const mount = window.document.createElement('div'); container.append(mount); window.document.body.append(container)
   const root = createRoot(mount as unknown as HTMLDivElement)
   let section: string | null = 'crops'
+  let page: string | null = null
+  let url = 'https://meanpack-preview.example.test/api/preview?secret=fixture&redirect=%2Fkh'
+  const setURL = (value: string) => { url = value }
   let clicked = -1
   let clicks = 0
-  const Component = load('MeanpackSectionEntry', { useDocumentInfo: () => ({ collectionSlug: 'meanpack-websites', id: 1 }) },
-    { useSearchParams: () => new URLSearchParams(section ? { meanpackSection: section } : {}) })
+  const Component = load('MeanpackSectionEntry', {
+    useDocumentInfo: () => ({ collectionSlug: 'meanpack-websites', id: 1 }),
+    useLivePreviewContext: () => ({ url, setURL }),
+  }, { useSearchParams: () => {
+    const search = new URLSearchParams()
+    if (section) search.set('meanpackSection', section)
+    if (page) search.set('meanpackPage', page)
+    return search
+  } })
   try {
     await act(async () => { root.render(React.createElement(Component)) })
     const field = window.document.createElement('textarea'); field.value = 'Unsaved Khmer crop description'; container.append(field)
-    const tabs = window.document.createElement('div'); tabs.className = 'tabs-field'
-    const bar = window.document.createElement('div'); bar.className = 'tabs-field__tabs'; tabs.append(bar)
+    const tabs = window.document.createElement('div'); tabs.className = 'tabs-field meanpack-business-tabs'
+    const wrap = window.document.createElement('div'); wrap.className = 'tabs-field__tabs-wrap'; tabs.append(wrap)
+    const bar = window.document.createElement('div'); bar.className = 'tabs-field__tabs'; wrap.append(bar)
     for (let i = 0; i < 7; i++) {
       const button = window.document.createElement('button'); button.type = 'button'; button.textContent = String(i)
       button.addEventListener('click', () => { clicked = i; clicks++ }); bar.append(button)
@@ -80,6 +93,22 @@ test('section entry activates the native tab once, preserves unsaved text and ha
     section = 'not-a-section'
     await act(async () => { root.render(React.createElement(Component)) })
     assert.equal(clicks, 2)
+
+    page = 'products'
+    section = 'quality' // An old URL cannot select a tab hidden on Products.
+    await act(async () => { root.render(React.createElement(Component)) })
+    assert.equal(clicked, 0)
+    assert.equal(mount.querySelector('h2')?.textContent, 'Products')
+    assert.deepEqual(mount.querySelector('[data-meanpack-page]')?.getAttribute('data-meanpack-tabs')?.split(' ').sort(), ['1', '5'])
+    assert.equal(new URL(url).searchParams.get('redirect'), '/kh/products')
+    assert.equal(field.value, 'Unsaved Khmer crop description')
+
+    page = 'facility'
+    section = null
+    await act(async () => { root.render(React.createElement(Component)) })
+    assert.equal(new URL(url).searchParams.get('redirect'), '/kh/facility')
+    assert.equal(new URL(url).searchParams.get('secret'), 'fixture')
+    assert.equal(field.value, 'Unsaved Khmer crop description')
   } finally {
     await act(async () => root.unmount()); await window.happyDOM.close()
     for (const [key, descriptor] of originals) { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else Reflect.deleteProperty(globalThis, key) }

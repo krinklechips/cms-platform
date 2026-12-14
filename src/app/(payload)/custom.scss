@@ -246,6 +246,16 @@ body:has(.cms-tenant-nav) {
   }
   // Branding is outside the template now; preserve the tenant link gutter independently.
   .nav__link { padding-inline-start: 10px; }
+  button.nav__link {
+    display: block;
+    width: 100%;
+    border: 0;
+    background: transparent;
+    font: inherit;
+    font-size: 13px;
+    text-align: start;
+    cursor: pointer;
+  }
   .nav__link.cms-nav-link--active {
     color: var(--theme-text);
     background: var(--theme-elevation-100);
@@ -640,4 +650,24 @@ body:has(.cms-tenant-nav) {
   }
   a:hover, > summary:hover, [aria-current] { background: var(--theme-elevation-100); }
   [aria-current] { font-weight: 600; }
+}
+
+// Page links focus the existing form without removing fields from its state.
+.cms-meanpack-page-heading h2 { margin: 0; }
+.collection-edit:has([data-meanpack-page]) .meanpack-business-tabs > .tabs-field__tabs-wrap > .tabs-field__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  padding-inline: var(--gutter-h);
+  &::before, &::after { display: none; }
+}
+@each $page in home, products, services, facility, quality, gallery, about, partnerships, privacy {
+  .collection-edit:has([data-meanpack-page="#{$page}"]) .meanpack-page-field:not(.meanpack-page-field--#{$page}, :has(.field-error), .collapsible-field--has-error, .group-field--has-error, .array-field--has-error) {
+    display: none;
+  }
+}
+@for $tab from 1 through 7 {
+  .collection-edit:has([data-meanpack-tabs]:not([data-meanpack-tabs~="#{$tab}"]))
+    .meanpack-business-tabs > .tabs-field__tabs-wrap > .tabs-field__tabs > :nth-child(#{$tab}) {
+    display: none;
+  }
 }

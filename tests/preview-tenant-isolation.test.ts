@@ -48,9 +48,9 @@ test('actual tenant editors only receive previews for the configured tenant and 
       data, locale: { code }, collectionConfig: cms.collections.pages.config,
       req: await createLocalReq({ user: user ?? undefined, locale: code as 'en' | 'kh' | 'cn' }, cms),
     } as Parameters<typeof getPreviewUrl>[0])
-    const meanpackPreview = async (user: typeof owner | null, data: MeanpackWebsite | Record<string, unknown>, code = 'en') => getPreviewUrl({
+    const meanpackPreview = async (user: typeof owner | null, data: MeanpackWebsite | Record<string, unknown>, code = 'en', headers?: Headers) => getPreviewUrl({
       data, locale: { code }, collectionConfig: cms.collections['meanpack-websites'].config,
-      req: await createLocalReq({ user: user ?? undefined, locale: code as 'en' | 'kh' | 'cn' }, cms),
+      req: await createLocalReq({ req: { headers }, user: user ?? undefined, locale: code as 'en' | 'kh' | 'cn' }, cms),
     } as Parameters<typeof getPreviewUrl>[0])
 
     await t.test('another tenant cannot obtain a Roomchang grant by supplying their own or forged tenant data', async () => {
@@ -93,6 +93,13 @@ test('actual tenant editors only receive previews for the configured tenant and 
         assert.equal(url.pathname, '/api/preview')
         assert.equal(url.searchParams.get('secret'), 'meanpack-fixture &?')
         assert.equal(url.searchParams.get('redirect'), `/${code}`)
+        const editor = 'https://meanpack.serviettelab.com/admin/collections/meanpack-websites/'
+        const current = new Headers({ referer: `${editor}${websites[1].id}?meanpackPage=quality` })
+        assert.equal(new URL((await meanpackPreview(user, websites[1], code, current))!).searchParams.get('redirect'), `/${code}/quality`)
+        const unrelated = new Headers({ referer: `${editor}${websites[0].id}?meanpackPage=quality` })
+        assert.equal(new URL((await meanpackPreview(user, websites[1], code, unrelated))!).searchParams.get('redirect'), `/${code}`)
+        current.set('referer', `${editor}${websites[1].id}?meanpackPage=https://unrelated.example`)
+        assert.equal(new URL((await meanpackPreview(user, websites[1], code, current))!).searchParams.get('redirect'), `/${code}`)
       }
       assert.equal(await meanpackPreview(editors[1], websites[1], 'unsupported'), null)
       assert.equal(await preview(editors[1], pages[1]), null)

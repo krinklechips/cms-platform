@@ -13,7 +13,9 @@ export const TenantNavigation = ({ groups, footer, environment }: {
   environment?: { label: string; description: string }
 }) => {
   const pathname = usePathname()
-  const search = useSearchParams().toString()
+  const searchParams = useSearchParams()
+  const search = searchParams.toString()
+  const locale = searchParams.get('locale')
   const { navOpen, navRef, hydrated, shouldAnimate, setNavOpen } = useNav()
   const isActive = (href: string) => isNavigationItemActive(pathname, href, search)
   return (
@@ -28,17 +30,39 @@ export const TenantNavigation = ({ groups, footer, environment }: {
               <details className="cms-nav-group" key={`${group.label}:${active}`} open={active || undefined}>
                 <summary>{group.label}<ChevronIcon /></summary>
                 <div>
-                  {group.items.map((item) => (
-                    <Link
-                      key={item.id}
-                      id={item.id}
-                      href={item.href}
-                      prefetch={false}
-                      className={`nav__link${isActive(item.href) ? ' cms-nav-link--active' : ''}`}
-                      aria-current={isActive(item.href) ? 'page' : undefined}
-                      onClick={() => { if (window.matchMedia('(max-width: 1024px)').matches) setNavOpen(false) }}
-                    >{item.label}</Link>
-                  ))}
+                  {group.items.map((item) => {
+                    const target = item.sameDocument ? new URL(item.href, 'https://cms.invalid') : null
+                    const activeItem = isActive(item.href)
+                    const itemProps = {
+                      id: item.id,
+                      className: `nav__link${activeItem ? ' cms-nav-link--active' : ''}`,
+                      'aria-current': activeItem ? 'page' as const : undefined,
+                    }
+                    const closeMobileSidebar = () => {
+                      if (window.matchMedia('(max-width: 1024px)').matches) setNavOpen(false)
+                    }
+                    if (target?.pathname === pathname) {
+                      if (locale) target.searchParams.set('locale', locale)
+                      else target.searchParams.delete('locale')
+                      // This switches the view of the open form. Keep Payload's
+                      // leave-without-saving guard on real navigation links.
+                      return <button
+                        key={item.id}
+                        {...itemProps}
+                        type="button"
+                        onClick={() => {
+                          const next = target.pathname + target.search
+                          if (next !== window.location.pathname + window.location.search) {
+                            window.history.pushState(null, '', next)
+                          }
+                          closeMobileSidebar()
+                        }}
+                      >{item.label}</button>
+                    }
+                    return <Link key={item.id} {...itemProps} href={item.href} prefetch={false} onClick={closeMobileSidebar}>
+                      {item.label}
+                    </Link>
+                  })}
                 </div>
               </details>
             )

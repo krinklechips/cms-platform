@@ -137,7 +137,7 @@ export const PlatformNav: React.FC<NavServerProps> = async (props) => {
     const workspace = getMeanpackWorkspace(tenant?.slug)
     const website = workspace && tenant && visibleCollections.includes('meanpack-websites')
       ? await readMeanpackWebsite(props.payload, tenant, props.user as TypedUser) : null
-    const tenantGroups = workspace ? meanpackNavigation(navigation, website?.id, adminRoute)
+    const tenantGroups = workspace ? meanpackNavigation(navigation, website?.id, adminRoute, props.locale?.code)
       : withPageEditingLinks(withStatPageLinks(navigation, adminRoute), adminRoute, props.locale?.code)
     const seoPlan = tenant && visibleCollections.includes(SEO_KEYWORD_PLANS)
       ? await readWorkspaceSeoPlan(props.payload, tenant, props.user as TypedUser | undefined, props.req?.headers)

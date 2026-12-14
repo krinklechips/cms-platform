@@ -1,12 +1,12 @@
 # Mean Pack CMS editing
 
-Open https://meanpack.serviettelab.com/admin. The Mean Pack dashboard links to the existing website record and its crops, packing process, quality, orchard gallery, business contact details, page text and shared navigation/enquiry wording. Photos & files opens this tenant's media library.
+Open https://meanpack.serviettelab.com/admin. Choose a page under **Website pages** on the dashboard or sidebar. The editor opens its page text and shows the related editing tabs. **Shared content** includes business details, navigation and enquiry wording, the full website record, and Photos & files.
 
 The existing website content is the baseline. Keep its facts, crop details and media unless the business supplies an update. No content import or reset is part of this CMS change.
 
 ## Editing existing wording
 
-Choose English, Khmer or Chinese in the editor. Save Draft keeps edits private. Review the saved draft using Show preview or Preview in new tab. Publish English, Publish Khmer or Publish Chinese releases that language within about one minute, preserving other-language drafts.
+Choose English, Khmer or Chinese in the editor. Save Draft keeps edits private. Use Show preview or Preview in new tab to review the saved draft on the selected page. Publish English, Publish Khmer or Publish Chinese releases that language within about one minute, preserving other-language drafts.
 
 ## Adding a shared crop or process row
 

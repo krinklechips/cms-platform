@@ -1,6 +1,6 @@
 import React from 'react'
 import { Gutter } from '@payloadcms/ui'
-import { MEANPACK_SECTIONS, meanpackContentHref, type MeanpackWorkspace } from '../lib/meanpack-workspace'
+import { MEANPACK_PAGES, meanpackContentHref, type MeanpackWorkspace } from '../lib/meanpack-workspace'
 import type { RecentDoc, UnpublishedDoc } from '../lib/site-activity'
 
 type Props = {
@@ -27,13 +27,11 @@ export function MeanpackDashboard({ workspace, tenantName, websiteId, adminRoute
         {workspace.previewUrl && <a href={workspace.previewUrl} target="_blank" rel="noreferrer">View preview site</a>}
       </div>
       {incomplete && <p role="alert" className="publishing-error">Website or activity details could not be fully loaded. <a href={adminRoute}>Retry</a></p>}
-      <section aria-labelledby="meanpack-business-content">
-        <h3 id="meanpack-business-content">Manage the Mean Pack website</h3>
-        <p>Keep the existing business information current. Choose a section, select English, Khmer or Chinese, then save a draft and review it in the editor’s preview.</p>
+      <section aria-labelledby="meanpack-website-pages">
+        <h3 id="meanpack-website-pages">Website pages</h3>
         {websiteId == null ? <p>The website record is not available to this account.</p>
-          : <ul className="cms-meanpack-sections">{MEANPACK_SECTIONS.map(section => <li key={section.key}>
-            <a href={meanpackContentHref(websiteId, section.key, adminRoute, locale)}>{section.label}</a>
-            <p>{section.description}</p>
+          : <ul className="cms-meanpack-sections">{MEANPACK_PAGES.map(page => <li key={page.key}>
+            <a href={meanpackContentHref(websiteId, undefined, adminRoute, locale, page.key)}>{page.label}</a>
           </li>)}</ul>}
       </section>
       <div className="cms-meanpack-activity">

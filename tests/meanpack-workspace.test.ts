@@ -6,6 +6,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import ts from 'typescript'
 import { gatherActivity } from '../src/lib/site-activity'
+import { isNavigationItemActive } from '../src/lib/navigation-state'
 
 const workspace = async () => ({ ...await import('../src/lib/meanpack-workspace'), ...await import('../src/lib/meanpack-workspace-access') })
 
@@ -33,8 +34,20 @@ test('Meanpack navigation uses only permission-filtered entries and the persiste
     { id: 'nav-media', label: 'Images & Files', href: '/manage/collections/media' },
   ] }]
   const before = structuredClone(groups)
-  const result = meanpackNavigation(groups, 7, '/manage')
-  assert.deepEqual(result.flatMap(g => g.items).map(x => x.href), ['/manage/collections/meanpack-websites/7', '/manage/collections/media'])
+  const result = meanpackNavigation(groups, 7, '/manage', 'kh')
+  const [pages, shared] = result
+  const adminPath = '/manage/collections/meanpack-websites/7'
+  assert.deepEqual(pages.items.map(item => new URL(item.href, 'https://cms.example.test').searchParams.get('meanpackPage')),
+    ['home', 'products', 'services', 'facility', 'quality', 'gallery', 'about', 'partnerships', 'privacy'])
+  assert.equal(pages.items[0].href, adminPath + '?locale=kh&meanpackPage=home')
+  assert.equal(pages.items[0].sameDocument, true)
+  assert.deepEqual(shared.items.map(item => item.label), [
+    'Navigation & enquiry text', 'Buyer enquiries & business identity', 'All website content', 'Photos & files',
+  ])
+  assert.ok(isNavigationItemActive(adminPath, pages.items[1].href, 'meanpackPage=products&locale=cn'))
+  assert.ok(!isNavigationItemActive(adminPath, pages.items[0].href, 'meanpackPage=products&locale=cn'))
+  assert.ok(!isNavigationItemActive(adminPath, shared.items[2].href, 'meanpackPage=products&locale=cn'))
+  assert.ok(isNavigationItemActive(adminPath, shared.items[0].href, 'meanpackSection=shared&locale=kh'))
   assert.deepEqual(groups, before)
   assert.deepEqual(meanpackNavigation([], 7), [])
   assert.deepEqual(meanpackNavigation(groups, undefined).flatMap(g => g.items).map(x => x.id), ['nav-media'])
@@ -111,7 +124,7 @@ test('Meanpack dashboard describes its business, while Roomchang keeps its exist
   const own = renderToStaticMarkup(React.createElement(component('MeanpackDashboard.tsx', 'MeanpackDashboard'), {
     ...activity, workspace: getMeanpackWorkspace('meanpack', {}), tenantName: 'Mean Pack', websiteId: 7,
   }))
-  for (const text of ['Crops', 'Packing', 'Quality', 'gallery', 'Buyer', 'Page text', 'Publish']) assert.match(own, new RegExp(text, 'i'))
+  for (const text of ['Website pages', 'Home page', 'Products', 'Packing facility', 'Quality', 'Gallery', 'Partnerships', 'Privacy', 'Publish']) assert.match(own, new RegExp(text, 'i'))
   assert.match(own, /https:\/\/meanpack\.com/)
   assert.match(own, /meanpack-websites\/7/)
   assert.doesNotMatch(own, /doctor|patient|roomchang|not connected|preview only/i)

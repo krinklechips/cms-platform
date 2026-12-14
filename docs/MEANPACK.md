@@ -33,8 +33,8 @@ separate Mean Pack tenant service user. Local development accepts a loopback
 HTTP origin.
 
 Save a draft, then use **Show preview** or **Preview in new tab**. The
-preview opens the homepage in the editor's selected locale and reads the latest
-saved content. Access requires a saved Mean Pack-owned document and membership
+preview opens the selected website page and locale and reads the latest saved
+content. Shared content and the full website editor use the homepage preview. Access requires a saved Mean Pack-owned document and membership
 in the configured tenant or the platform administrator role.
 
 ## First import

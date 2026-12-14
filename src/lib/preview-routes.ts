@@ -1,4 +1,5 @@
 import { meanpackPreviewOrigin } from './meanpack-preview-origin'
+import { meanpackContentHref, meanpackPreviewPath } from './meanpack-workspace'
 import type { CollectionSlug, LivePreviewConfig, PayloadRequest } from 'payload'
 import { getStatPreviewPath } from './stat-pages'
 import { websiteTextPage } from './website-text'
@@ -137,6 +138,19 @@ async function canPreviewDocument(collection: string, data: Record<string, unkno
   }
 }
 
+function meanpackPreviewPage(id: string | number, req: PayloadRequest | undefined) {
+  if (typeof req?.query?.meanpackPage === 'string') return req.query.meanpackPage
+  const referrer = req?.headers?.get('referer')
+  if (!referrer) return null
+  try {
+    const url = new URL(referrer)
+    const pathname = meanpackContentHref(id, undefined, req?.payload?.config?.routes?.admin)
+    return url.pathname === pathname ? url.searchParams.get('meanpackPage') : null
+  } catch {
+    return null
+  }
+}
+
 function meanpackPreviewConfig() {
   const tenant = process.env.MEANPACK_TENANT_ID?.trim()
   const secret = process.env.MEANPACK_PREVIEW_SECRET
@@ -189,11 +203,12 @@ export const getPreviewUrl: Exclude<LivePreviewConfig['url'], string | null | un
   const collection = collectionConfig?.slug ?? ''
   if (collection === 'meanpack-websites') {
     const config = meanpackPreviewConfig()
-    if (!config || (locale?.code && locale.code !== loc)
+    const id = tenantID(data?.id)
+    if (!id || !config || (locale?.code && locale.code !== loc)
       || !await canPreviewDocument(collection, data ?? {}, req, loc, config.tenant)) return null
     const url = new URL('/api/preview', config.origin)
     url.searchParams.set('secret', config.secret)
-    url.searchParams.set('redirect', `/${loc}`)
+    url.searchParams.set('redirect', meanpackPreviewPath(loc, meanpackPreviewPage(id, req)))
     return url.href
   }
   if (!await canPreviewDocument(collection, data ?? {}, req, loc, process.env.DUMMY_SITE_TENANT_ID?.trim())) return null
