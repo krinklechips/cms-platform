@@ -2,6 +2,7 @@ import { TenantField as TenantField_1d0591e3cf4f332c83a86da13a0de59a } from '@pa
 import { MeanpackSectionEntry as MeanpackSectionEntry_438fba14b0daf0f3fb10cbfcfc15ce8f } from '../../../components/MeanpackSectionEntry'
 import { MeanpackInterfaceFields as MeanpackInterfaceFields_2092e43d40f91c9a51b23da7b5d2a00a } from '../../../components/MeanpackInterfaceFields'
 import { MeanpackRowLabel as MeanpackRowLabel_182532b88e15ed6399e3153e166dfff8 } from '../../../components/MeanpackRowLabel'
+import { MeanpackCropFieldLabel as MeanpackCropFieldLabel_f3b13169fc179f98f7952853f0e2303b } from '../../../components/MeanpackCropFieldLabel'
 import { PublishingStatus as PublishingStatus_4f170ac3e9a486a1c232ad658ebe9a1b } from '../../../components/PublishingStatus'
 import { AssignTenantFieldTrigger as AssignTenantFieldTrigger_1d0591e3cf4f332c83a86da13a0de59a } from '@payloadcms/plugin-multi-tenant/client'
 import { PublishWebsiteButton as PublishWebsiteButton_1de1c558c30dce546e3fe20afe0598c1 } from '../../../components/PublishWebsiteButton'
@@ -42,6 +43,7 @@ export const importMap = {
   "/components/MeanpackSectionEntry#MeanpackSectionEntry": MeanpackSectionEntry_438fba14b0daf0f3fb10cbfcfc15ce8f,
   "/components/MeanpackInterfaceFields#MeanpackInterfaceFields": MeanpackInterfaceFields_2092e43d40f91c9a51b23da7b5d2a00a,
   "/components/MeanpackRowLabel#MeanpackRowLabel": MeanpackRowLabel_182532b88e15ed6399e3153e166dfff8,
+  "/components/MeanpackCropFieldLabel#MeanpackCropFieldLabel": MeanpackCropFieldLabel_f3b13169fc179f98f7952853f0e2303b,
   "/components/PublishingStatus#PublishingStatus": PublishingStatus_4f170ac3e9a486a1c232ad658ebe9a1b,
   "@payloadcms/plugin-multi-tenant/client#AssignTenantFieldTrigger": AssignTenantFieldTrigger_1d0591e3cf4f332c83a86da13a0de59a,
   "/components/PublishWebsiteButton#PublishWebsiteButton": PublishWebsiteButton_1de1c558c30dce546e3fe20afe0598c1,
