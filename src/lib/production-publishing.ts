@@ -282,23 +282,30 @@ function fallbackLocalized(fields: Field[], target: Doc, english: Doc, req: Payl
 }
 type ContentRelease = { snapshots: unknown; locales: unknown }
 
-async function readContentReleases(req: PayloadRequest, tenant: ID, collection: CollectionSlug, locale: Locale | 'all'): Promise<ContentRelease[]> {
-  const slug = req.searchParams?.get('where[slug][equals]')
-  if (req.payload.db.name === 'postgres' && locale !== 'all' && slug != null && !slug.includes('\0') && (await req.transactionID) == null) {
+async function readContentReleases(
+  req: PayloadRequest, tenant: ID, collection: CollectionSlug, locale: Locale | 'all', fallback: string,
+): Promise<ContentRelease[]> {
+  if (req.payload.db.name === 'postgres' && locale !== 'all' && (await req.transactionID) == null) {
     const { pool } = req.payload.db as unknown as PostgresAdapter
-    // A string slug already in this locale survives fallback unchanged. Keep
-    // missing and older non-string values for the existing JS filter to resolve.
+    const filterField = collection === 'website-text' ? 'page' : 'slug'
+    const filterValue = req.searchParams?.get(`where[${filterField}][equals]`)
+    // Keep missing and older non-string values for the JS fallback and filter.
+    const exactValue = filterValue?.includes('\0') ? null : filterValue ?? null
+    const includeEnglish = fallback === 'en' && locale !== 'en'
     const { rows } = await pool.query<ContentRelease>(`
-      SELECT snapshots, locales
+      SELECT jsonb_build_object($3::text, snapshots -> $3::text)
+        || CASE WHEN $4::boolean THEN jsonb_build_object('en', snapshots -> 'en') ELSE '{}'::jsonb END AS snapshots,
+        locales
       FROM production_releases
       WHERE tenant_id = $1 AND doc_collection = $2 AND locales @> jsonb_build_array($3::text)
-        AND (jsonb_typeof(snapshots -> $3::text -> 'slug') IS DISTINCT FROM 'string'
-          OR (snapshots -> $3::text ->> 'slug') COLLATE "C" = $4)
-    `, [tenant, collection, locale, slug])
+        AND ($6::text IS NULL OR jsonb_typeof(snapshots -> $3::text -> $5::text) IS DISTINCT FROM 'string'
+          OR (snapshots -> $3::text ->> $5::text) COLLATE "C" = $6::text)
+      ORDER BY id DESC
+    `, [tenant, collection, locale, includeEnglish, filterField, exactValue])
     return rows
   }
 
-  // Keep the generic reader for lists, all locales, and other adapters.
+  // Keep full snapshots for all-locale reads and the request's own transaction.
   const records: ContentRelease[] = []
   let releasePage = 1
   for (;;) {
@@ -326,7 +333,7 @@ const content: Endpoint['handler'] = async req => {
   const limit = integer('limit', 10, 1000)
   const page = integer('page', 1, 1000000)
   const schema = req.payload.collections[collection].config.fields
-  const records = await readContentReleases(req, tenant.id, collection, locale)
+  const records = await readContentReleases(req, tenant.id, collection, locale, fallback)
   let docs = records.flatMap(record => {
     const snapshots = object(record.snapshots)
     const active = Array.isArray(record.locales) ? record.locales : []
