@@ -10,6 +10,7 @@ const urlFields: Record<string, readonly string[]> = {
 const sectionCollections = new Set(['pages', 'services', 'technology'])
 
 function targetKind(slug: string, path: string, field: Field): MediaValueKind | null {
+  if (slug === 'dental-products' && path === 'image' && field.type === 'upload') return 'reference'
   if (slug === 'meanpack-websites' && field.type === 'upload' && field.relationTo === 'media') {
     if (path === 'media.file') return 'gallery-reference'
     return path === 'scenes.heroFilm' ? 'video-reference' : 'reference'

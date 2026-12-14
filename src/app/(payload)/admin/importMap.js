@@ -20,6 +20,7 @@ import { MediaUploadFolder as MediaUploadFolder_b0a91ac00b148fa94508d209a5ea9448
 import { MediaFolderBrowser as MediaFolderBrowser_b0a91ac00b148fa94508d209a5ea9448 } from '../../../components/MediaFolders'
 import { WatchTenantCollection as WatchTenantCollection_1d0591e3cf4f332c83a86da13a0de59a } from '@payloadcms/plugin-multi-tenant/client'
 import { AuditChanges as AuditChanges_7e9623af6577f0c39e521fa072d3a2d3 } from '../../../components/AuditChanges'
+import { DentalInventoryField as DentalInventoryField_18c848451507ea7f3f486dec3c20db41 } from '../../../components/DentalInventoryField'
 import { PlatformNav as PlatformNav_d93cd8bf9ab6123ede6430df10ac9859 } from '../../../components/PlatformNav'
 import { TenantWorkspaceHeader as TenantWorkspaceHeader_cc4025d8fd8a28dc34ca68e3829c9daa } from '../../../components/TenantWorkspaceHeader'
 import { CmsContentTypography as CmsContentTypography_bae71cde7ba653b314d0652b644d3b75 } from '../../../components/CmsContentTypography'
@@ -58,6 +59,7 @@ export const importMap = {
   "/components/MediaFolders#MediaFolderBrowser": MediaFolderBrowser_b0a91ac00b148fa94508d209a5ea9448,
   "@payloadcms/plugin-multi-tenant/client#WatchTenantCollection": WatchTenantCollection_1d0591e3cf4f332c83a86da13a0de59a,
   "/components/AuditChanges#AuditChanges": AuditChanges_7e9623af6577f0c39e521fa072d3a2d3,
+  "/components/DentalInventoryField#DentalInventoryField": DentalInventoryField_18c848451507ea7f3f486dec3c20db41,
   "/components/PlatformNav#PlatformNav": PlatformNav_d93cd8bf9ab6123ede6430df10ac9859,
   "/components/TenantWorkspaceHeader#TenantWorkspaceHeader": TenantWorkspaceHeader_cc4025d8fd8a28dc34ca68e3829c9daa,
   "/components/CmsContentTypography#CmsContentTypography": CmsContentTypography_bae71cde7ba653b314d0652b644d3b75,

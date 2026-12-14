@@ -11,6 +11,7 @@ import { TenantNavigation, type TenantNavigationGroup } from './TenantNavigation
 import { PlatformBackLink } from './PlatformBackLink'
 import { withStatPageLinks } from '@/lib/stat-pages'
 import { withPageEditingLinks, withRoomchangPricingEditor } from '@/lib/page-editing-links'
+import { dentalCollections, getDentalWorkspace } from '@/lib/dental-workspaces'
 import { isCollectionEntitled } from '@/lib/content-collections'
 import { getMeanpackWorkspace, hasWorkspaceMembership, meanpackNavigation } from '@/lib/meanpack-workspace'
 import { readWorkspaceSeoPlan, SEO_KEYWORD_PLANS } from '@/lib/seo-keyword-plans'
@@ -116,12 +117,17 @@ export const PlatformNav: React.FC<NavServerProps> = async (props) => {
     if (!props.payload || !props.i18n || !props.permissions) return <DefaultNav {...props} />
     const adminRoute = props.payload.config.routes.admin
     // Use the same visibility AND read-permission filtering as DefaultNav.
+    const dental = getDentalWorkspace(tenant?.slug)
     const scopedCollections = visibleCollections.filter(slug =>
       slug !== SEO_KEYWORD_PLANS &&
+      (dental || !dentalCollections.some(collection => slug === collection)) &&
       (slug !== ENOCH_PAGES_SLUG || tenant?.slug === ENOCH_TENANT_SLUG) &&
       (slug !== 'meanpack-websites' || tenant?.slug === 'meanpack'))
     const isEnoch = tenant?.slug === ENOCH_TENANT_SLUG
-    const workspaceCollections = isEnoch ? scopedCollections.filter(slug => slug === ENOCH_PAGES_SLUG || slug === 'media') : scopedCollections
+    const workspaceCollections = isEnoch
+      ? scopedCollections.filter(slug => slug === ENOCH_PAGES_SLUG || slug === 'media')
+      : dental ? scopedCollections.filter(slug => slug === 'media' || (dentalCollections.some(collection => slug === collection)
+        && isCollectionEntitled(tenant?.enabledCollections, slug))) : scopedCollections
     const groups = groupNavItems([
       ...props.payload.config.collections.filter((collection) => workspaceCollections.includes(collection.slug)).map((entity) => ({ type: EntityType.collection as const, entity })),
       ...props.payload.config.globals.filter((global) => props.visibleEntities?.globals?.includes(global.slug)).map((entity) => ({ type: EntityType.global as const, entity })),
@@ -154,6 +160,7 @@ export const PlatformNav: React.FC<NavServerProps> = async (props) => {
       }],
     }] : pageGroups}
       environment={isEnoch ? { label: 'ENOCH workspace', description: 'Publishing updates wearenoch.com. Drafts stay private.' }
+        : dental ? { label: 'Website workspace', description: 'Edit page headings and your product catalogue.' }
         : workspace ? { label: workspace.environmentLabel, description: workspace.environmentDescription } : undefined}
       footer={<PlatformBackLink payload={props.payload} user={props.user} />} />
   }

@@ -1,3 +1,4 @@
+import { getDentalWorkspace } from '@/lib/dental-workspaces'
 import React from 'react'
 import Link from 'next/link'
 import { headers as nextHeaders } from 'next/headers'
@@ -29,6 +30,7 @@ export const TenantNavBanner: React.FC<ServerProps> = async ({ payload, user }) 
   let name: string | null = null
   let logoUrl: string | null = null
   let isRoomchang = false
+  let dental = false
   let workspace = null as ReturnType<typeof getMeanpackWorkspace>
 
   try {
@@ -40,6 +42,7 @@ export const TenantNavBanner: React.FC<ServerProps> = async ({ payload, user }) 
         name = hostTenant.name
         logoUrl = hostTenant.logoUrl
         isRoomchang = hostTenant.slug === 'roomchang'
+        dental = Boolean(getDentalWorkspace(hostTenant.slug))
         workspace = getMeanpackWorkspace(hostTenant.slug)
       }
     }
@@ -66,7 +69,7 @@ export const TenantNavBanner: React.FC<ServerProps> = async ({ payload, user }) 
             <strong>{isRoomchang ? 'Roomchang' : name}</strong>
           </span>
         </Link>
-        <span className="tenant-identity__environment" title={workspace?.environmentDescription ?? 'CMS publishing updates the preview website, not roomchang.com.'}>{workspace?.environmentLabel ?? 'Preview workspace'}</span>
+        <span className="tenant-identity__environment" title={dental ? undefined : workspace?.environmentDescription ?? 'CMS publishing updates the preview website, not roomchang.com.'}>{dental ? 'Website workspace' : workspace?.environmentLabel ?? 'Preview workspace'}</span>
       </div>
     </>
   )

@@ -8,6 +8,8 @@ import { buildConfig } from 'payload'
 import { fileURLToPath } from 'url'
 import sharp from 'sharp'
 
+import { DentalPageCopy, DentalProducts } from './collections/DentalWebsiteContent'
+import { dentalSiteContentEndpoint, dentalInventoryEndpoint } from './lib/dental-content-api'
 import { Users } from './collections/Users'
 import { MeanpackWebsites } from './collections/MeanpackWebsites'
 import { EnochEditorial } from './collections/EnochEditorial'
@@ -190,11 +192,15 @@ export default buildConfig({
     withHumanLabels(Modules),
     withHumanLabels(Invoices),
     EditorialAudit,
+    withHostScope(withModuleGating(withDrafts(DentalPageCopy))),
+    withHostScope(withModuleGating(withDrafts(DentalProducts))),
     ProductionReleases,
     ProductionReleaseEvents,
     MediaDirectories,
   ].map(withMediaValidation).map(withEditorialConcurrency).map(withEditorialAudit),
   endpoints: [
+    dentalSiteContentEndpoint,
+    dentalInventoryEndpoint,
     ...productionPublishingEndpoints,
     enochEditorialEndpoint,
     // Public feature flags for the tenants' websites (e.g. the AI chatbot
@@ -303,6 +309,8 @@ export default buildConfig({
         'career-positions': {},
         enquiries: {},
         'booking-slots': {},
+        'dental-page-copy': {},
+        'dental-products': {},
         media: {},
       },
       tenantsSlug: 'tenants',

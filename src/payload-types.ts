@@ -107,6 +107,8 @@ export interface Config {
     modules: Module;
     invoices: Invoice;
     'editorial-audit': EditorialAudit;
+    'dental-page-copy': DentalPageCopy;
+    'dental-products': DentalProduct;
     'production-releases': ProductionRelease;
     'production-release-events': ProductionReleaseEvent;
     'media-directories': MediaDirectory;
@@ -157,6 +159,8 @@ export interface Config {
     modules: ModulesSelect<false> | ModulesSelect<true>;
     invoices: InvoicesSelect<false> | InvoicesSelect<true>;
     'editorial-audit': EditorialAuditSelect<false> | EditorialAuditSelect<true>;
+    'dental-page-copy': DentalPageCopySelect<false> | DentalPageCopySelect<true>;
+    'dental-products': DentalProductsSelect<false> | DentalProductsSelect<true>;
     'production-releases': ProductionReleasesSelect<false> | ProductionReleasesSelect<true>;
     'production-release-events': ProductionReleaseEventsSelect<false> | ProductionReleaseEventsSelect<true>;
     'media-directories': MediaDirectoriesSelect<false> | MediaDirectoriesSelect<true>;
@@ -4112,6 +4116,72 @@ export interface EditorialAudit {
   restoredFromVersionID?: string | null;
 }
 /**
+ * Edit the main heading and introduction on Home, Products, and the product category pages.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "dental-page-copy".
+ */
+export interface DentalPageCopy {
+  id: number;
+  tenant?: (number | null) | Tenant;
+  websitePage:
+    | '/'
+    | '/products'
+    | '/products/chairs-units'
+    | '/products/imaging'
+    | '/products/sterilization'
+    | '/products/water-filtration'
+    | '/products/handpieces-small-equipment'
+    | '/products/materials-consumables'
+    | '/products/orthodontic-consumables';
+  heading: string;
+  introduction?: string | null;
+  _editorialRevision?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
+}
+/**
+ * Edit catalogue items and control their visibility. Inventory is checked from the product editor.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "dental-products".
+ */
+export interface DentalProduct {
+  id: number;
+  tenant?: (number | null) | Tenant;
+  name: string;
+  description: string;
+  category:
+    | 'chairs-units'
+    | 'imaging'
+    | 'sterilization'
+    | 'water-filtration'
+    | 'handpieces-small-equipment'
+    | 'materials-consumables'
+    | 'orthodontic-consumables';
+  subcategory: string;
+  brand?: string | null;
+  image?: (number | null) | Media;
+  specifications?: string[] | null;
+  searchTags?: string[] | null;
+  featured?: boolean | null;
+  showOnWebsite?: boolean | null;
+  priceFrom?: number | null;
+  /**
+   * Use the current item identifier to edit an existing catalogue listing. The identifier cannot change after creation.
+   */
+  productCode: string;
+  /**
+   * Enter the exact item code from ERPNext and save before checking stock.
+   */
+  erpItemCode?: string | null;
+  _editorialRevision?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
+}
+/**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "production-releases".
  */
@@ -4346,6 +4416,14 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'invoices';
         value: number | Invoice;
+      } | null)
+    | ({
+        relationTo: 'dental-page-copy';
+        value: number | DentalPageCopy;
+      } | null)
+    | ({
+        relationTo: 'dental-products';
+        value: number | DentalProduct;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -7110,6 +7188,44 @@ export interface EditorialAuditSelect<T extends boolean = true> {
   truncated?: T;
   versionID?: T;
   restoredFromVersionID?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "dental-page-copy_select".
+ */
+export interface DentalPageCopySelect<T extends boolean = true> {
+  tenant?: T;
+  websitePage?: T;
+  heading?: T;
+  introduction?: T;
+  _editorialRevision?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  _status?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "dental-products_select".
+ */
+export interface DentalProductsSelect<T extends boolean = true> {
+  tenant?: T;
+  name?: T;
+  description?: T;
+  category?: T;
+  subcategory?: T;
+  brand?: T;
+  image?: T;
+  specifications?: T;
+  searchTags?: T;
+  featured?: T;
+  showOnWebsite?: T;
+  priceFrom?: T;
+  productCode?: T;
+  erpItemCode?: T;
+  _editorialRevision?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  _status?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
