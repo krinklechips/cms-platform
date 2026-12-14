@@ -153,6 +153,19 @@ body:has(.cms-tenant-nav) {
     .tenant-identity__wordmark, .tenant-identity__logo { width: 144px; height: 56px; }
     .tenant-identity__environment { display: none; }
     .tenant-identity__name { margin: 0; }
+    .tenant-identity--meanpack {
+      flex: 1;
+      > a { gap: 10px; min-width: 0; }
+      .tenant-identity__logo { flex: 0 0 40px; width: 40px; height: 40px; }
+      .tenant-identity__name {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 14px;
+        line-height: 20px;
+      }
+    }
     .tenant-identity__dark { min-width: 0; gap: 6px; font-size: 14px; }
     .tenant-identity__dark img { flex: 0 0 24px; width: 24px; height: 24px; }
   }
@@ -270,6 +283,10 @@ body:has(.cms-tenant-nav) {
     --app-header-height: 104px;
     .cms-workspace-header { width: 192px; gap: 4px; padding-inline: 12px; }
     .cms-workspace-header .tenant-identity__wordmark, .cms-workspace-header .tenant-identity__logo { width: 112px; }
+    .cms-workspace-header .tenant-identity--meanpack {
+      > a { gap: 8px; }
+      .tenant-identity__logo { flex-basis: 32px; width: 32px; height: 32px; }
+    }
     .app-header__content,
     .template-default:not(.template-default--nav-open) .app-header__content { height: 64px; padding-inline: 180px 16px; }
     .app-header__wrapper { gap: 0; }

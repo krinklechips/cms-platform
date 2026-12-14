@@ -52,11 +52,11 @@ export const TenantNavBanner: React.FC<ServerProps> = async ({ payload, user }) 
 
   return (
     <>
-      <div className="tenant-identity">
+      <div className={`tenant-identity${workspace ? ' tenant-identity--meanpack' : ''}`}>
         <Link href="/admin" prefetch={false} aria-label={`${name} dashboard`}>
           {logoUrl && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img className={isRoomchang ? 'tenant-identity__wordmark' : 'tenant-identity__logo'} src={logoUrl} alt={isRoomchang ? 'Roomchang Dental Hospital' : name} width={isRoomchang ? 144 : 180} height={isRoomchang ? 75 : 72} />
+            <img className={isRoomchang ? 'tenant-identity__wordmark' : 'tenant-identity__logo'} src={logoUrl} alt={isRoomchang ? 'Roomchang Dental Hospital' : name} width={isRoomchang ? 144 : workspace ? 40 : 180} height={isRoomchang ? 75 : workspace ? 40 : 72} />
           )}
           <span className={isRoomchang ? 'tenant-identity__dark' : logoUrl ? 'tenant-identity__name' : ''}>
             {isRoomchang && (
