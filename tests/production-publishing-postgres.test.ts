@@ -122,6 +122,7 @@ test('isolated PostgreSQL release migration preserves all tables and native prev
         withEditorialConcurrency(withDrafts({ slug: 'pages', access: { read: () => true, update: ({ req }) => Boolean(req.user) },
           fields: [{ name: 'tenant', type: 'relationship', relationTo: 'tenants' }, { name: 'title', type: 'text', localized: true },
             { name: 'slug', type: 'text', localized: true }] })),
+        { slug: 'website-text', fields: [{ name: 'page', type: 'text' }, { name: 'copy', type: 'json', localized: true }] },
         ProductionReleases, ProductionReleaseEvents,
       ],
     }) })
@@ -195,6 +196,60 @@ test('isolated PostgreSQL release migration preserves all tables and native prev
       assert.deepEqual(withoutFallback.docs.map(({ id, title }: { id: number; title: string | null }) => [id, title]),
         [[700, null], [704, 'Legacy shape']])
       assert.equal(fullCollectionReads, 0, 'A PostgreSQL slug lookup must not load every release in the collection')
+    })
+
+    await t.test('public list and page reads transfer only the needed language snapshots', async t => {
+      const release = async (id: number, page: string, locales = ['en', 'kh', 'cn']) => {
+        const snapshots = {
+          en: { id, page, copy: { title: 'English' } },
+          kh: { id, page, copy: null },
+          cn: { id, page, copy: { title: 'Chinese '.repeat(1000) } },
+        }
+        await db.query('INSERT INTO production_releases (tenant_id, doc_collection, document_i_d, snapshots, locales, revisions, released_at) VALUES ($1,$2,$3,$4,$5,$6,now())',
+          [tenant.id, 'website-text', String(id), JSON.stringify(snapshots), JSON.stringify(locales), '{}'])
+        return snapshots
+      }
+      const allSnapshots = await release(801, 'facilities')
+      await release(802, 'warranty')
+      await release(803, 'facilities', ['en'])
+
+      const reads: Record<string, unknown>[][] = []
+      const query = db.query.bind(db)
+      t.mock.method(db, 'query', (...args: unknown[]) => {
+        const result = Reflect.apply(query, db, args)
+        if (typeof args[0] === 'string' && args[0].includes('jsonb_build_object') && args[0].includes('FROM production_releases')) {
+          return (result as Promise<pg.QueryResult<{ snapshots: Record<string, unknown> }>>).then(response => {
+            reads.push(response.rows.map(row => row.snapshots))
+            return response
+          })
+        }
+        return result
+      })
+      const read = async (query: string) => {
+        const url = new URL(`https://roomchang.serviettelab.com/api/production-content/website-text?${query}`)
+        const response = await handleEndpoints({ config: payload.config, payloadInstanceCacheKey: key,
+          request: new Request(url, { headers: { host: url.host } }) })
+        assert.equal(response.status, 200)
+        return response.json()
+      }
+
+      const list = await read('locale=kh&fallback-locale=none&sort=id&limit=1&page=2')
+      assert.equal(list.totalDocs, 2)
+      assert.deepEqual(list.docs, [{ id: 802, page: 'warranty', copy: null }])
+      assert.deepEqual(reads[0].map(Object.keys), [['kh'], ['kh']])
+
+      const filtered = await read('locale=kh&where[page][equals]=facilities')
+      assert.deepEqual(filtered.docs, [{ id: 801, page: 'facilities', copy: { title: 'English' } }])
+      assert.deepEqual(reads[1], [{ en: allSnapshots.en, kh: allSnapshots.kh }])
+      const projectedBytes = Buffer.byteLength(JSON.stringify(reads[1][0]))
+      const fullBytes = Buffer.byteLength(JSON.stringify(allSnapshots))
+      assert.ok(projectedBytes < fullBytes / 10, 'Unrequested language data must stay in PostgreSQL')
+      t.diagnostic(`Sample snapshot JSON read: ${projectedBytes} bytes with projection, ${fullBytes} bytes without`)
+
+      const all = await read('locale=all&where[page][equals]=facilities&sort=id')
+      assert.equal(all.totalDocs, 2)
+      assert.deepEqual(all.docs[0].copy.cn, allSnapshots.cn.copy)
+      assert.equal(reads.length, 2, 'All-locale requests must keep every language')
     })
   } finally {
     if (cms) {
