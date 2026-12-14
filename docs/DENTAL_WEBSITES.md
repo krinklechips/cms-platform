@@ -10,12 +10,12 @@ Run the setup once per tenant with the matching website checkout and an existing
 
 ```sh
 npm run payload -- run scripts/onboard-dental-website.ts -- --tenant topline \
-  --website-source "/path/to/toplinedental/Topline Dental" --actor-email "$CMS_ADMIN_EMAIL"
+  --actor-email "$CMS_ADMIN_EMAIL" < "/path/to/toplinedental/Topline Dental/src/data/productCatalog.ts"
 npm run payload -- run scripts/onboard-dental-website.ts -- --tenant macadent \
-  --website-source /path/to/macadent --actor-email "$CMS_ADMIN_EMAIL"
+  --actor-email "$CMS_ADMIN_EMAIL" < /path/to/macadent/src/data/productCatalog.ts
 ```
 
-Review the setup counts, then repeat the commands with `--apply`. They enable the module and create missing records as drafts. Existing content, accounts, and drafts are retained. Products keep their current website identifier so existing images remain available when the CMS image is blank.
+Review the setup counts, then repeat the commands with `--apply` before the input redirection. They enable the module and create missing records as drafts. Existing content, accounts, and drafts are retained. Products keep their current website identifier so existing images remain available when the CMS image is blank.
 
 After checking each workspace and its publication feed, set `VITE_DENTAL_CMS_ORIGIN` in each website's deployment to its own HTTPS CMS URL and redeploy. Verify the Home and Products headings and one category per site. The new feed serves only published records scoped to the CMS hostname. **Show on website** controls product visibility after publishing. Unpublishing or deleting a CMS override restores the original website listing for an existing product. To remove that listing, publish it with **Show on website** unchecked.
 

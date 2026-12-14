@@ -1,5 +1,4 @@
-import { readFile } from 'node:fs/promises'
-import { resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { getPayload } from 'payload'
 import ts from 'typescript'
@@ -7,7 +6,7 @@ import { DENTAL_MODULE, DENTAL_PAGES, DENTAL_PRODUCTS, dentalCategories, dentalC
 import type { DentalPageCopy, DentalProduct } from '../src/payload-types'
 
 const { values } = parseArgs({ args: process.argv.slice(2).filter(arg => arg !== '--'), options: {
-  tenant: { type: 'string' }, 'website-source': { type: 'string' },
+  tenant: { type: 'string' },
   'actor-email': { type: 'string' }, apply: { type: 'boolean' },
 } })
 
@@ -28,14 +27,13 @@ function literal(node: ts.Expression): unknown {
   throw new Error(`Unexpected catalogue value: ${node.getText()}`)
 }
 
-async function readCatalogue(root: string) {
-  const filename = resolve(root, 'src/data/productCatalog.ts')
-  const file = ts.createSourceFile(filename, await readFile(filename, 'utf8'), ts.ScriptTarget.Latest, true)
+function parseCatalogue(source: string) {
+  const file = ts.createSourceFile('productCatalog.ts', source, ts.ScriptTarget.Latest, true)
   const declarations = file.statements.flatMap(statement =>
     ts.isVariableStatement(statement) ? [...statement.declarationList.declarations] : [])
   function records(name: string) {
     const initializer = declarations.find(declaration => declaration.name.getText(file) === name)?.initializer
-    if (!initializer || !ts.isArrayLiteralExpression(initializer)) throw new Error(`Missing ${name} in ${filename}`)
+    if (!initializer || !ts.isArrayLiteralExpression(initializer)) throw new Error(`Missing ${name} in the catalogue source`)
     return literal(initializer) as Record<string, unknown>[]
   }
   const pages = records('productCategories').map(({ slug, title, intro }) => {
@@ -67,11 +65,12 @@ async function readCatalogue(root: string) {
 async function onboard() {
   const slug = values.tenant
   const workspace = getDentalWorkspace(slug)
-  if (!workspace || (slug !== 'topline' && slug !== 'macadent') || !values['website-source'] || !values['actor-email']
+  if (!workspace || (slug !== 'topline' && slug !== 'macadent') || !values['actor-email']
       || !process.env.PAYLOAD_SECRET || !process.env.DATABASE_URI) {
-    throw new Error('Set DATABASE_URI and PAYLOAD_SECRET, then pass --tenant topline|macadent --website-source PATH --actor-email EMAIL [--apply]')
+    throw new Error('Set DATABASE_URI and PAYLOAD_SECRET, then pass --tenant topline|macadent --actor-email EMAIL [--apply] with productCatalog.ts on standard input')
   }
-  const catalogue = await readCatalogue(values['website-source'])
+  if (process.stdin.isTTY) throw new Error('Supply productCatalog.ts on standard input')
+  const catalogue = parseCatalogue(readFileSync(process.stdin.fd, 'utf8'))
   catalogue.pages.push(
     {
       websitePage: '/',
