@@ -1,6 +1,10 @@
-import { APIError, type CollectionConfig } from 'payload'
+import { APIError, Forbidden, type CollectionConfig } from 'payload'
 import { cmsResetEmail } from '../lib/cms-reset-email'
 import { isPlatformRequest } from '../lib/workspace-access'
+import {
+  isWorkspaceSession, omitWorkspaceBearer, preserveWorkspaceExpiry, refreshWorkspaceSession,
+  workspaceAuthStrategy, workspaceMe,
+} from '../lib/workspace-session'
 
 const isSuperAdmin = (user: unknown): boolean =>
   Boolean((user as { roles?: string[] } | null)?.roles?.includes('super-admin'))
@@ -24,9 +28,24 @@ export const Users: CollectionConfig = {
   // useAPIKey: the sandbox's draft-preview fetches authenticate as a service
   // user (tenant member) via `Authorization: users API-Key <key>`.
   auth: { depth: 2, useAPIKey: true, tokenExpiration: 7200,
+    strategies: [workspaceAuthStrategy],
     cookies: { secure: process.env.NODE_ENV === 'production', sameSite: 'Lax' },
     forgotPassword: { generateEmailHTML: cmsResetEmail } },
   hooks: {
+    afterOperation: [omitWorkspaceBearer],
+    beforeOperation: [preserveWorkspaceExpiry, ({ operation, req }) => {
+      if (isWorkspaceSession(req.user) && ['forgotPassword', 'resetPassword', 'unlock'].includes(operation)) {
+        throw new Forbidden(req.t)
+      }
+    }],
+    afterLogout: [({ req }) => {
+      if (isWorkspaceSession(req.user) &&
+          (req.payloadAPI === 'GraphQL' || req.searchParams.get('allSessions') === 'true')) {
+        throw new Forbidden(req.t)
+      }
+    }],
+    me: [workspaceMe],
+    refresh: [refreshWorkspaceSession],
     beforeValidate: [
       // INCIDENT 2026-08-18: an "editor" account saved with no tenant
       // membership passes every form check, then sees "Nothing found" on
@@ -52,9 +71,10 @@ export const Users: CollectionConfig = {
   },
   access: {
     read: ({ req: { user } }) => (isSuperAdmin(user) ? true : { id: { equals: user?.id ?? '' } }),
-    create: ({ req: { user } }) => isSuperAdmin(user),
-    update: ({ req: { user } }) => (isSuperAdmin(user) ? true : { id: { equals: user?.id ?? '' } }),
-    delete: ({ req: { user } }) => isSuperAdmin(user),
+    create: ({ req: { user } }) => !isWorkspaceSession(user) && isSuperAdmin(user),
+    update: ({ req: { user } }) => !isWorkspaceSession(user) &&
+      (isSuperAdmin(user) ? true : { id: { equals: user?.id ?? '' } }),
+    delete: ({ req: { user } }) => !isWorkspaceSession(user) && isSuperAdmin(user),
   },
   fields: [
     {

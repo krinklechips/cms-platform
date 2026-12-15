@@ -1,3 +1,4 @@
+import { cmsRequestHost } from '@/lib/cms-browser-security'
 import React from 'react'
 import { headers as nextHeaders } from 'next/headers'
 import { getPayload } from 'payload'
@@ -13,7 +14,7 @@ import { getTenantByHost } from '@/lib/get-tenant-by-host'
 async function resolveBranding(): Promise<{ src: string; alt: string }> {
   try {
     const h = await nextHeaders()
-    const host = h.get('host')
+    const host = cmsRequestHost(h)
     const payload = await getPayload({ config })
     const tenant = await getTenantByHost(payload, host)
     if (tenant?.logoUrl) return { src: tenant.logoUrl, alt: tenant.name }

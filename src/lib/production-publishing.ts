@@ -5,7 +5,7 @@ import { CONTENT_COLLECTION_SLUGS, isCollectionEntitled } from './content-collec
 import { getHostTenant } from './host-scope'
 import { getTenantIdentityByHost } from './get-tenant-by-host'
 import { lockEditorialDocument, canonicalEditorialID } from './editorial-lock'
-import { allowCMSBrowserWrite } from './cms-browser-security'
+import { cmsRequestHost, allowCMSBrowserWrite } from './cms-browser-security'
 import { getRoomchangPreviewPath } from './preview-routes'
 import { queueRoomchangProductionRefresh } from './production-revalidation'
 import { isSharedWebsiteTextPage, websiteTextPage, validateWebsiteCopy } from './website-text'
@@ -322,7 +322,7 @@ const content: Endpoint['handler'] = async req => {
   const locale = localeOf(req, true)
   const fallback = req.searchParams?.get('fallback-locale') ?? 'en'
   if (!['none', 'en'].includes(fallback)) throw new APIError('Unsupported production fallback locale.', 400)
-  const host = req.headers.get('host')
+  const host = cmsRequestHost(req.headers)
   const tenant = requireRoomchangTenant(await getTenantIdentityByHost(req.payload, host).catch(() => null))
   const integer = (key: string, defaultValue: number, max: number) => {
     const raw = req.searchParams?.get(key)
@@ -381,7 +381,7 @@ export const productionPublishingEndpoints: Endpoint[] = [
     try { body = object(await req.json!()) } catch { throw new APIError('A JSON bootstrap action is required.', 400) }
     if (Object.keys(body).length !== 1 || body.action !== 'bootstrap') throw new APIError('An explicit bootstrap action without content is required.', 400)
     const { bootstrapProductionReleases } = await import('./production-bootstrap')
-    const host = req.headers.get('host') ?? ''
+    const host = cmsRequestHost(req.headers) ?? ''
     return json(await bootstrapProductionReleases(req.payload, { host, apply: true, publisherReq: req }))
   } },
 ]

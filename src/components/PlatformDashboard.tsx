@@ -68,7 +68,7 @@ async function renderWorkspaceDirectory(payload: Payload, user: TypedUser) {
       overrideAccess: false,
       user,
     })
-    const links = workspaceLinks(tenants, adminRoute)
+    const links = workspaceLinks(tenants)
 
     return (
       <Gutter>

@@ -14,7 +14,7 @@ import { gatherActivity } from '@/lib/site-activity'
 import { getTenantByHost, normalizeHost, type TenantBranding } from '@/lib/get-tenant-by-host'
 import { getMeanpackWorkspace, hasWorkspaceMembership } from '@/lib/meanpack-workspace'
 import { MeanpackDashboard } from './MeanpackDashboard'
-import { isPlatformHost } from '@/lib/workspace-access'
+import { cmsRequestHost, isPlatformHost } from '@/lib/cms-browser-security'
 
 /**
  * Dashboard VIEW override (admin.components.views.dashboard.Component).
@@ -55,7 +55,7 @@ export const PlatformDashboardView: React.FC<ViewProps> = async (props) => {
   const payload = props?.initPageResult?.req?.payload ?? props?.payload
 
   const headers = await nextHeaders().catch(() => null)
-  const host = normalizeHost(headers?.get('host'))
+  const host = normalizeHost(cmsRequestHost(headers))
   const atPlatform = isPlatformHost(host)
   const hostTenant = payload && host && !atPlatform
     ? await getTenantByHost(payload as Payload, host).catch(() => null) : null

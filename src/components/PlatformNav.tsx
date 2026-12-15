@@ -1,4 +1,4 @@
-import { isPlatformHost } from '@/lib/workspace-access'
+import { cmsRequestHost, isPlatformHost } from '@/lib/cms-browser-security'
 import { ENOCH_PAGES_SLUG, ENOCH_TENANT_SLUG } from '@/collections/EnochEditorial'
 import { readMeanpackWebsite } from '@/lib/meanpack-workspace-access'
 import React from 'react'
@@ -115,7 +115,7 @@ export const PlatformNav: React.FC<NavServerProps> = async (props) => {
 
   // Super-admin on a tenant's own domain → give them that tenant's workspace.
   if (isSuperAdmin) {
-    const host = normalizeHost(props.req?.headers?.get('host'))
+    const host = normalizeHost(cmsRequestHost(props.req?.headers))
     const atPlatform = isPlatformHost(host)
     const hostTenant = props.payload && host && !atPlatform
       ? await getTenantByHost(props.payload, host).catch(() => null) : null
@@ -149,7 +149,7 @@ export const PlatformNav: React.FC<NavServerProps> = async (props) => {
   if (!isSuperAdmin) {
     let tenant: TenantBranding | null = null
     if (props.payload) {
-      try { tenant = await getTenantByHost(props.payload, props.req?.headers?.get('host')) } catch { /* existing navigation remains available */ }
+      try { tenant = await getTenantByHost(props.payload, cmsRequestHost(props.req?.headers)) } catch { /* existing navigation remains available */ }
     }
     if (!hasWorkspaceMembership(tenant, props.user)) {
       return <TenantNavigation groups={[]} environment={{ label: 'Open your workspace', description: 'Use your business’s CMS address to open its content.' }} />

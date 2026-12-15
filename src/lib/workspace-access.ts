@@ -1,20 +1,18 @@
 import type { MultiTenantPluginConfig } from '@payloadcms/plugin-multi-tenant/types'
 import { Forbidden, type CollectionBeforeValidateHook, type PayloadRequest, type Where } from 'payload'
-import { cmsPublicOrigin } from './cms-browser-security'
+import { cmsRequestHost, isPlatformHost } from './cms-browser-security'
 import { getTenantIdentityByHost, normalizeHost } from './get-tenant-by-host'
+import { isWorkspaceSession, workspaceSessionTenant } from './workspace-session'
 
 type CollectionAccessResultOverride = NonNullable<MultiTenantPluginConfig['usersAccessResultOverride']>
 type Workspace = { kind: 'platform' } | { kind: 'tenant'; id: number | string } | { kind: 'unavailable' }
 
-export function isPlatformHost(host: string) {
-  const platform = new URL(cmsPublicOrigin())
-  return host === platform.hostname ||
-    (host === 'www.serviettelab.com' && platform.origin === 'https://serviettelab.com') ||
-    (process.env.NODE_ENV !== 'production' && ['localhost', '127.0.0.1'].includes(host))
-}
-
 export function requestWorkspace(req: PayloadRequest): Promise<Workspace> {
-  const incomingHost = req.headers?.get('host')
+  if (req.user && isWorkspaceSession(req.user)) {
+    const id = workspaceSessionTenant(req.user)
+    return Promise.resolve(id != null ? { kind: 'tenant', id } : { kind: 'unavailable' })
+  }
+  const incomingHost = cmsRequestHost(req.headers)
   const host = normalizeHost(incomingHost ?? (req.payloadAPI === 'local' ? null : req.host))
   // Payload Local API operations have no incoming host. A loopback HTTP
   // workspace is treated as HQ only when developing locally.

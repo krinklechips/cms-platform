@@ -1,4 +1,4 @@
-import { cmsPublicOrigin, trustedCMSOrigins } from './cms-browser-security'
+import { isPlatformHost, trustedCMSOrigins } from './cms-browser-security'
 
 type WorkspaceTenant = {
   id: number | string
@@ -6,6 +6,7 @@ type WorkspaceTenant = {
 }
 
 export const TENANT_DETAILS_PATH = '/details'
+export const WORKSPACE_SIGN_IN_PATH = '/workspace-sign-in'
 
 export function tenantRecordHref(adminRoute: string, id: WorkspaceTenant['id']) {
   return `${adminRoute}/collections/tenants/${encodeURIComponent(String(id))}`
@@ -14,13 +15,11 @@ export function tenantRecordHref(adminRoute: string, id: WorkspaceTenant['id']) 
 /** Only use configured CMS origins with an unambiguous tenant owner. */
 export function workspaceLinks(
   tenants: readonly WorkspaceTenant[],
-  adminRoute: string,
   environment: Record<string, string | undefined> = process.env,
 ) {
-  const platform = cmsPublicOrigin(environment)
   const origins = new Map(trustedCMSOrigins(environment)
-    .filter(origin => origin !== platform)
-    .map(origin => [new URL(origin).hostname, origin]))
+    .map(origin => [new URL(origin).hostname, origin] as const)
+    .filter(([host]) => !isPlatformHost(host, environment)))
   const owners = new Map<string, Set<WorkspaceTenant['id']>>()
   for (const tenant of tenants) {
     for (const { domain } of tenant.domains ?? []) {
@@ -36,7 +35,7 @@ export function workspaceLinks(
     for (const { domain } of tenant.domains ?? []) {
       const origin = origins.get(domain)
       if (!origin || owners.get(domain)?.size !== 1) continue
-      links.set(tenant.id, { href: `${origin}${adminRoute}`, host: domain })
+      links.set(tenant.id, { href: new URL(WORKSPACE_SIGN_IN_PATH, origin).href, host: domain })
       break
     }
   }
