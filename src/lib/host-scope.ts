@@ -20,7 +20,7 @@ export const getHostTenant = async (req: PayloadRequest): Promise<TenantBranding
     if (ctx && HOST_TENANT_CTX in ctx) {
       return ctx[HOST_TENANT_CTX] as TenantBranding | null
     }
-    const host = req?.headers?.get('x-forwarded-host') ?? req?.headers?.get('host')
+    const host = req?.headers?.get('host')
     const tenant = req?.payload ? await getTenantByHost(req.payload, host) : null
     if (ctx) ctx[HOST_TENANT_CTX] = tenant
     return tenant

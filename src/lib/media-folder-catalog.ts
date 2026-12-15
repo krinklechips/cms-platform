@@ -8,9 +8,9 @@ export function assertFolderWriteOrigin(req: PayloadRequest): void {
   if (!origin) return // Authenticated API-key/server callers do not use browser cookies.
   if (!req.url) throw new APIError('Could not verify the CMS request origin.', 403)
   const url = new URL(req.url)
-  const host = req.headers.get('x-forwarded-host') || req.headers.get('host') || url.host
+  const host = req.headers.get('host') || url.host
   const protocol = req.headers.get('x-forwarded-proto') || url.protocol.replace(':', '')
-  if (origin !== url.origin && origin !== `${protocol}://${host}`) throw new APIError('Create folders from this CMS workspace.', 403)
+  if (origin !== `${protocol}://${host}`) throw new APIError('Create folders from this CMS workspace.', 403)
 }
 
 export async function mediaFolderTenant(req: PayloadRequest, explicit?: unknown) {

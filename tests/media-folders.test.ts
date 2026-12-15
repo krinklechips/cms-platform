@@ -122,10 +122,12 @@ test('new folder names become safe nested paths without modifying existing paren
 
 test('browser folder writes reject foreign origins but allow the current hosted workspace and authenticated server clients', () => {
   const req = { url: 'http://internal-host/api/media/folders', headers: new Headers({ origin: 'https://roomchang.serviettelab.com',
-    'x-forwarded-host': 'roomchang.serviettelab.com', 'x-forwarded-proto': 'https' }) }
+    host: 'roomchang.serviettelab.com', 'x-forwarded-host': 'serviettelab.com', 'x-forwarded-proto': 'https' }) }
   assert.doesNotThrow(() => assertFolderWriteOrigin(req as never))
-  req.headers.set('origin', 'https://foreign.example')
-  assert.throws(() => assertFolderWriteOrigin(req as never), /workspace/)
+  for (const origin of ['https://foreign.example', 'https://serviettelab.com', 'http://internal-host']) {
+    req.headers.set('origin', origin)
+    assert.throws(() => assertFolderWriteOrigin(req as never), /workspace/)
+  }
   req.headers.delete('origin')
   assert.doesNotThrow(() => assertFolderWriteOrigin(req as never))
 })

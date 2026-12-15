@@ -259,7 +259,7 @@ export default buildConfig({
       method: 'get',
       handler: async (req) => {
         const domain =
-          req.searchParams?.get('domain') ?? req.headers.get('x-forwarded-host') ?? req.headers.get('host')
+          req.searchParams?.get('domain') ?? req.headers.get('host')
         const tenant = await getTenantByHost(req.payload, normalizeHost(domain))
         return Response.json(
           { modules: tenant?.moduleKeys ?? [] },

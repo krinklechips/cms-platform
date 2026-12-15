@@ -14,7 +14,7 @@ export function isPlatformHost(host: string) {
 }
 
 export function requestWorkspace(req: PayloadRequest): Promise<Workspace> {
-  const incomingHost = req.headers?.get('x-forwarded-host') ?? req.headers?.get('host')
+  const incomingHost = req.headers?.get('host')
   const host = normalizeHost(incomingHost ?? (req.payloadAPI === 'local' ? null : req.host))
   // Payload Local API operations have no incoming host. A loopback HTTP
   // workspace is treated as HQ only when developing locally.

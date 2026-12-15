@@ -55,7 +55,7 @@ export const PlatformDashboardView: React.FC<ViewProps> = async (props) => {
   const payload = props?.initPageResult?.req?.payload ?? props?.payload
 
   const headers = await nextHeaders().catch(() => null)
-  const host = normalizeHost(headers?.get('x-forwarded-host') ?? headers?.get('host'))
+  const host = normalizeHost(headers?.get('host'))
   const atPlatform = isPlatformHost(host)
   const hostTenant = payload && host && !atPlatform
     ? await getTenantByHost(payload as Payload, host).catch(() => null) : null

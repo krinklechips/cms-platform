@@ -304,7 +304,7 @@ test('manager workspace switcher links only validated workspaces and retains ten
   const exports: { PlatformBackLink?: (props: SwitcherProps) => Promise<React.ReactNode> } = {}
   let resolvedHost: string | undefined
   loadSource('../src/components/PlatformBackLink.tsx', exports, {
-    'next/headers': { headers: async () => new Headers({ host: 'cms.example', 'x-forwarded-host': 'roomchang.serviettelab.com' }) },
+    'next/headers': { headers: async () => new Headers({ host: 'roomchang.serviettelab.com', 'x-forwarded-host': 'cms.example' }) },
     '@/lib/get-tenant-by-host': { getTenantIdentityByHost: async (_payload: unknown, host: string) => { resolvedHost = host; return { id: 1 } } },
     '@/lib/cms-browser-security': {
       cmsPublicOrigin: () => 'https://serviettelab.com',

@@ -25,12 +25,11 @@ export async function GET(request: Request): Promise<Response> {
   const url = new URL(request.url)
   const nextParam = url.searchParams.get('next')
   const next = isSafeNext(nextParam) ? nextParam : '/admin'
-  // Behind Render's proxy request.url carries the INTERNAL origin
-  // (localhost:10000) — build the redirect from the forwarded host or the
-  // browser lands on localhost (second half of the 2026-08-18 incident).
+  // Behind Render, request.url can carry the internal origin (localhost:10000).
+  // Build the redirect from the request's Host and original protocol.
   const h0 = await nextHeaders()
   const proto = h0.get('x-forwarded-proto') ?? 'https'
-  const publicHost = h0.get('x-forwarded-host') ?? h0.get('host') ?? url.host
+  const publicHost = h0.get('host') ?? url.host
   const res = NextResponse.redirect(`${proto}://${publicHost}${next}`, 307)
 
   // Loop-breaker default: if we end up not pinning for ANY reason, tell the

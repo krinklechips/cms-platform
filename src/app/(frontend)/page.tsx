@@ -47,7 +47,7 @@ export default async function HomePage() {
   const headers = await getHeaders()
   const payloadConfig = await config
   const payload = await getPayload({ config: payloadConfig })
-  const host = headers.get('x-forwarded-host') ?? headers.get('host')
+  const host = headers.get('host')
   const tenant = await getTenantByHost(payload, host)
 
   if (tenant) {

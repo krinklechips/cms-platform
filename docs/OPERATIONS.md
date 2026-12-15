@@ -95,12 +95,14 @@ The HQ hostname is the place to manage tenant records, billing, accounts and
 membership changes.
 
 `CMS_TRUSTED_ORIGINS` is an optional comma-separated list of exact HTTPS CMS
-origins. The default trusted origins are `https://serviettelab.com` and
-`https://roomchang.serviettelab.com`. Add a newly onboarded CMS hostname here
+origins. The defaults cover `https://serviettelab.com`,
+`https://roomchang.serviettelab.com` and `https://wearenoch.serviettelab.com`.
+Add a newly onboarded CMS hostname here
 before staff use it. Never add a wildcard, untrusted sibling, or public website
 domain just because it belongs to a tenant. Local HTTP exceptions are limited
-to explicitly configured loopback origins outside production. Forwarded host
-and protocol values must resolve to one of these explicit entries.
+to explicitly configured loopback origins outside production. CMS routes use
+the request's `Host` header for workspace selection. The host and forwarded
+protocol must form one of the configured origins for browser writes.
 
 `CMS_PUBLIC_URL` controls the canonical password-reset link origin; it defaults
 to `https://serviettelab.com`. Reset email links never trust request Host/Origin

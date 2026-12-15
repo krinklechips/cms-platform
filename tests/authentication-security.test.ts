@@ -31,7 +31,9 @@ test('actual CMS cookie authentication rejects sibling origins while preserving 
     const password = 'isolated-auth-fixture-password-1234'
     const staff = await cms.create({ collection: 'users', data: { email: 'auth-owner@example.invalid', password, roles: ['super-admin'] } as never })
     const invoke = async (pathname: string, init: RequestInit, throughProxy = true, host = 'roomchang.serviettelab.com') => {
-      const request = new Request(`https://${host}/api/${pathname}`, init)
+      const headers = new Headers(init.headers)
+      headers.set('Host', host)
+      const request = new Request(`https://${host}/api/${pathname}`, { ...init, headers })
       if (throughProxy && proxyConfig.matcher.some(pattern => pattern.startsWith('/api'))) {
         const rejected = proxy(new NextRequest(request.clone()))
         if (rejected) return rejected
@@ -128,6 +130,17 @@ test('actual CMS cookie authentication rejects sibling origins while preserving 
       const tenantHost = 'roomchang.serviettelab.com'
       const otherHost = 'second.serviettelab.com'
       const platformHost = 'serviettelab.com'
+
+      const memberCreated = await invoke('pages?locale=en&draft=true', { method: 'POST',
+        headers: { ...ownHeaders, Cookie: memberCookie, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tenant: tenant.id, title: 'Editor draft', _status: 'draft' }) })
+      assert.equal(memberCreated.status, 201, await memberCreated.clone().text())
+      const { doc: memberDoc } = await memberCreated.json()
+      const openedOwn = await (await read(`pages/${memberDoc.id}?locale=en&draft=true`, tenantHost, memberCookie)).json()
+      const memberSaved = await invoke(`pages/${memberDoc.id}?locale=en&draft=true`, { method: 'PATCH',
+        headers: { ...ownHeaders, Cookie: memberCookie, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: 'Updated editor draft', _editorialRevision: openedOwn._editorialRevision }) })
+      assert.equal(memberSaved.status, 200, await memberSaved.clone().text())
 
       for (const token of [cookie, memberCookie]) {
         assert.equal((await read(`pages/${ownId}?draft=true`, tenantHost, token)).status, 200)
