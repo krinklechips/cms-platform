@@ -1,3 +1,4 @@
+import { isPlatformHost } from '@/lib/workspace-access'
 import { ENOCH_PAGES_SLUG, ENOCH_TENANT_SLUG } from '@/collections/EnochEditorial'
 import { readMeanpackWebsite } from '@/lib/meanpack-workspace-access'
 import React from 'react'
@@ -114,16 +115,13 @@ export const PlatformNav: React.FC<NavServerProps> = async (props) => {
 
   // Super-admin on a tenant's own domain → give them that tenant's workspace.
   if (isSuperAdmin) {
-    let hostTenant: TenantBranding | null = null
-    try {
-      const host = normalizeHost(
-        props.req?.headers?.get('x-forwarded-host') ?? props.req?.headers?.get('host'),
-      )
-      if (props.payload && host) hostTenant = await getTenantByHost(props.payload, host)
-    } catch {
-      // Unresolvable host → fall through to the platform sidebar.
+    const host = normalizeHost(props.req?.headers?.get('x-forwarded-host') ?? props.req?.headers?.get('host'))
+    const atPlatform = isPlatformHost(host)
+    const hostTenant = props.payload && host && !atPlatform
+      ? await getTenantByHost(props.payload, host).catch(() => null) : null
+    if (!hostTenant && !atPlatform) {
+      return <TenantNavigation groups={[]} environment={{ label: 'Workspace unavailable', description: 'Open your workspace from the Serviette Labs dashboard.' }} />
     }
-
     if (hostTenant) {
       // NEW object: props.visibleEntities is read-only under React 19 and
       // mutating it throws ("Cannot assign to read only property").
@@ -153,7 +151,7 @@ export const PlatformNav: React.FC<NavServerProps> = async (props) => {
     if (props.payload) {
       try { tenant = await getTenantByHost(props.payload, props.req?.headers?.get('x-forwarded-host') ?? props.req?.headers?.get('host')) } catch { /* existing navigation remains available */ }
     }
-    if (props.visibleEntities?.collections?.includes('meanpack-websites') && !hasWorkspaceMembership(tenant, props.user)) {
+    if (!hasWorkspaceMembership(tenant, props.user)) {
       return <TenantNavigation groups={[]} environment={{ label: 'Open your workspace', description: 'Use your business’s CMS address to open its content.' }} />
     }
     return tenantNav(props.visibleEntities?.collections ?? [], tenant)

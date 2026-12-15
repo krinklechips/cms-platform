@@ -1,30 +1,8 @@
 import type { CollectionConfig, PayloadRequest } from 'payload'
 import { getTenantByHost, type TenantBranding } from './get-tenant-by-host'
 
-/**
- * HOST SCOPING — "which customer's content am I looking at?"
- *
- * The CMS is served on both the platform host (serviettelab.com) and each
- * tenant's own host (roomchang.serviettelab.com). A super-admin has access to
- * every tenant, so without this the admin list views show ALL tenants' rows on
- * BOTH hosts — which is why Oriental Bank showed up while logged in on the
- * Roomchang domain.
- *
- * This sets `admin.baseFilter`, which the multi-tenant plugin AND-combines with
- * its own filter (node_modules/@payloadcms/plugin-multi-tenant/dist/utilities/
- * combineFilters.js), so it can only ever NARROW what is listed, never widen it.
- *
- * Scope of effect: the ADMIN LIST VIEWS only. It does not touch the public REST
- * API (the sandbox site reads that anonymously and must keep working), and it is
- * not an access boundary — a super-admin who types another tenant's document URL
- * can still open it (withTenantAccess.js skips its constraint for users with
- * access to all tenants). It is the right level for "show me the right things",
- * not for isolation.
- *
- * On the platform host getTenantByHost returns null => baseFilter returns null
- * => behaviour is byte-identical to before.
- */
-
+// Admin lists use the tenant host to keep navigation and relationship pickers
+// in context. workspace-access.ts enforces the server-side access boundary.
 type BaseFilter = NonNullable<NonNullable<CollectionConfig['admin']>['baseFilter']>
 
 const HOST_TENANT_CTX = 'hostTenant'
@@ -47,7 +25,7 @@ export const getHostTenant = async (req: PayloadRequest): Promise<TenantBranding
     if (ctx) ctx[HOST_TENANT_CTX] = tenant
     return tenant
   } catch {
-    // Unresolvable host => no host scoping (i.e. the platform view).
+    // Branding and list scoping may be unavailable while the database is down.
     return null
   }
 }

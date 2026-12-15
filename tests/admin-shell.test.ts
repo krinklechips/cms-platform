@@ -224,14 +224,14 @@ test('tenant details use saved subscriptions and count only the selected tenantâ
 })
 
 test('platform navigation preserves destinations and never prefetches logout', async () => {
-  const navigation: { PlatformNav?: (props: { user: { roles: string[] } }) => Promise<React.ReactNode> } = {}
+  const navigation: { PlatformNav?: (props: { user: { roles: string[] }; req: { headers: Headers } }) => Promise<React.ReactNode> } = {}
   loadSource('../src/components/PlatformNav.tsx', navigation, {
     '@payloadcms/next/rsc': {}, '@payloadcms/ui/shared': {}, '@payloadcms/translations': {},
-    '@/lib/get-tenant-by-host': { normalizeHost: () => null },
+    '@/lib/get-tenant-by-host': { normalizeHost: (host: string) => host },
     './TenantNavigation': {}, './TenantNavBanner': {}, './PlatformBackLink': {}, '@/lib/stat-pages': {},
   })
   assert.ok(navigation.PlatformNav)
-  const links = internalLinks(await navigation.PlatformNav({ user: superAdmin }))
+  const links = internalLinks(await navigation.PlatformNav({ user: superAdmin, req: { headers: new Headers({ host: 'serviettelab.com' }) } }))
   assert.deepEqual(links.map(link => link.props.href), [
     '/admin', '/admin/collections/tenants', '/admin/collections/modules', '/admin/collections/enoch-pages', '/admin/collections/seo-keyword-plans',
     '/admin/collections/invoices', '/admin/collections/users', '/admin/logout',

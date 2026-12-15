@@ -1,5 +1,5 @@
 import { APIError, parseCookies, type PayloadRequest } from 'payload'
-import { getHostTenant } from './host-scope'
+import { requestWorkspace } from './workspace-access'
 import { mediaID, resolveMediaTenant } from './media-validation'
 import { buildMediaFolders, createMediaFolderPath, type MediaFolderCatalog } from './media-folders'
 
@@ -16,14 +16,16 @@ export function assertFolderWriteOrigin(req: PayloadRequest): void {
 export async function mediaFolderTenant(req: PayloadRequest, explicit?: unknown) {
   if (!req.user) throw new APIError('Sign in to browse media folders.', 401)
   const requested = req.searchParams?.get('tenant')
-  const host = await getHostTenant(req)
+  const workspace = await requestWorkspace(req)
+  if (workspace.kind === 'unavailable') throw new APIError('Choose media from an active CMS workspace.', 403)
+  const tenantOnHost = workspace.kind === 'tenant' ? workspace.id : undefined
   const memberships = (req.user as { tenants?: { tenant?: unknown }[] }).tenants ?? []
-  const selected = explicit ?? (requested || host?.id || parseCookies(req.headers).get('payload-tenant') ||
+  const selected = explicit ?? (requested || tenantOnHost || parseCookies(req.headers).get('payload-tenant') ||
     (memberships.length === 1 ? mediaID(memberships[0].tenant) : null))
   let tenant
   try { tenant = await resolveMediaTenant(selected, req) }
   catch { throw new APIError('Choose an authorised tenant to browse its media folders.', 403) }
-  if (host && String(host.id) !== String(tenant.id)) throw new APIError('Choose media from this workspace.', 403)
+  if (tenantOnHost !== undefined && String(tenantOnHost) !== String(tenant.id)) throw new APIError('Choose media from this workspace.', 403)
   return tenant
 }
 

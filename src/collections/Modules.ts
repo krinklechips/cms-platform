@@ -1,5 +1,6 @@
 import type { CollectionConfig } from 'payload'
 import { CONTENT_COLLECTION_SLUGS, unknownSlugs } from '../lib/content-collections'
+import { isPlatformRequest } from '../lib/workspace-access'
 
 const isSuperAdmin = (user: unknown): boolean =>
   Boolean((user as { roles?: string[] } | null)?.roles?.includes('super-admin'))
@@ -22,11 +23,11 @@ export const Modules: CollectionConfig = {
   access: {
     // The module catalogue (names, prices) is for platform staff and tenant
     // admins choosing subscriptions — not for editors.
-    read: ({ req: { user } }) =>
-      isSuperAdmin(user) || Boolean((user as { roles?: string[] } | null)?.roles?.includes('tenant-admin')),
-    create: ({ req: { user } }) => isSuperAdmin(user),
-    update: ({ req: { user } }) => isSuperAdmin(user),
-    delete: ({ req: { user } }) => isSuperAdmin(user),
+    read: async ({ req }) =>
+      (isSuperAdmin(req.user) && await isPlatformRequest(req)) || Boolean(req.user?.roles?.includes('tenant-admin')),
+    create: async ({ req }) => isSuperAdmin(req.user) && await isPlatformRequest(req),
+    update: async ({ req }) => isSuperAdmin(req.user) && await isPlatformRequest(req),
+    delete: async ({ req }) => isSuperAdmin(req.user) && await isPlatformRequest(req),
   },
   fields: [
     {

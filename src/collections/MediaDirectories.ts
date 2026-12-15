@@ -1,5 +1,5 @@
 import { APIError, type Access, type CollectionConfig, type Where } from 'payload'
-import { getHostTenant } from '../lib/host-scope'
+import { requestWorkspace } from '../lib/workspace-access'
 import { assertFolderWriteOrigin, mediaFolderTenant } from '../lib/media-folder-catalog'
 import { mediaID } from '../lib/media-validation'
 import { isUploadFolder } from '../lib/media-folders'
@@ -11,8 +11,9 @@ const staff = (user: unknown) => {
 const readDirectories: Access = async ({ req }): Promise<boolean | Where> => {
   if (!staff(req.user)) return false
   const user = req.user as { roles: string[]; tenants?: { tenant?: unknown }[] }
-  const host = await getHostTenant(req)
-  const hostFilter: Where | undefined = host ? { tenant: { equals: host.id } } : undefined
+  const workspace = await requestWorkspace(req)
+  if (workspace.kind === 'unavailable') return false
+  const hostFilter: Where | undefined = workspace.kind === 'tenant' ? { tenant: { equals: workspace.id } } : undefined
   if (user.roles.includes('super-admin')) return hostFilter ?? true
   const ids = (user.tenants ?? []).map(row => mediaID(row.tenant)).filter(id => id !== null)
   if (!ids.length) return false

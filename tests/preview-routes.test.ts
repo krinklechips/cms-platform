@@ -252,6 +252,6 @@ for (const slug of ['enquiries', 'booking-slots']) {
     const read = collection.access.read
     assert.ok(read)
     assert.equal(await read({ req: { user: null } as PayloadRequest }), false)
-    assert.notEqual(await read({ req: { user: { id: 7, roles: ['editor'] } } as PayloadRequest }), false)
+    assert.notEqual(await read({ req: { payloadAPI: 'local', user: { id: 7, roles: ['editor'] } } as PayloadRequest }), false)
   })
 }

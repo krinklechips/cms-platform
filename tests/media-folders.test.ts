@@ -6,7 +6,7 @@ import { assertFolderWriteOrigin, mediaFolderCatalog } from '../src/lib/media-fo
 import * as folderTools from '../src/lib/media-folders'
 
 const editor = { id: 7, roles: ['editor'], tenants: [{ tenant: 1 }] }
-const request = () => ({ user: editor, context: {}, query: {}, headers: new Headers(),
+const request = () => ({ user: editor, context: {}, query: {}, payloadAPI: 'local', headers: new Headers(),
   payload: { findByID: async () => ({ id: 1, slug: 'roomchang' }) } })
 const validate = (data: Record<string, unknown>, originalDoc?: Record<string, unknown>) => {
   const hook = Media.hooks!.beforeValidate![0]!

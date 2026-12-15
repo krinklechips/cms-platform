@@ -90,7 +90,7 @@ test('editorial audit is transactional, append-only, bounded and tenant isolated
     const admin = await makeUser('Root', ['super-admin'], [])
     const customer = await makeUser('Customer', ['customer'], [Number(first.id)])
     const unassigned = await makeUser('Unassigned', ['editor'], [])
-    const request = (user = editor, locale = 'en', host = 'platform.test', context = {}) => createLocalReq({
+    const request = (user = editor, locale = 'en', host = 'serviettelab.com', context = {}) => createLocalReq({
       user, locale, fallbackLocale: false, req: { headers: new Headers({ host }), context },
     }, payload)
     const rows = async () => (await payload.find({ collection: 'editorial-audit', depth: 0, limit: 100, sort: 'id' })).docs as unknown as FixtureAuditRow[]
@@ -193,7 +193,7 @@ test('editorial audit is transactional, append-only, bounded and tenant isolated
     })
     await payload.create({ collection: 'pages', locale: 'en', req: await request(other), data: { tenant: second.id, title: 'Second tenant page' } as never })
     await t.test('read access intersects assigned staff membership with host, including direct IDs and super-admins', async () => {
-      const find = async (user: typeof editor, host = 'platform.test') => payload.find({
+      const find = async (user: typeof editor, host = 'serviettelab.com') => payload.find({
         collection: 'editorial-audit', depth: 0, limit: 100, overrideAccess: false, req: await request(user, 'en', host),
       })
       assert.ok((await find(editor)).docs.every(row => row.tenant === first.id))
@@ -339,7 +339,7 @@ test('editorial audit is transactional, append-only, bounded and tenant isolated
       assert.ok(incoming.diffs.some(diff => diff.path === 'title.kh' && diff.before === null && diff.after === 'Destination-only Khmer'))
       assert.doesNotMatch(JSON.stringify(outgoing), /Destination-only|999/)
       assert.doesNotMatch(JSON.stringify(incoming), /Source-only/)
-      const visible = async (user: typeof editor, host = 'platform.test') => (await payload.find({
+      const visible = async (user: typeof editor, host = 'serviettelab.com') => (await payload.find({
         collection: 'editorial-audit', depth: 0, overrideAccess: false, req: await request(user, 'en', host),
         where: { id: { in: added.map(row => row.id) } },
       })).docs.map(row => row.id)

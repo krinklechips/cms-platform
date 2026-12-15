@@ -109,7 +109,9 @@ for (const targetLocale of ['en', 'kh', 'cn'] as const) test(`${targetLocale} te
     const other = await cms.create({ collection: 'tenants', data: { name: 'Other isolated tenant', slug: 'other', subscriptions: [{ module: modules[0].id, active: true }] } })
     await cms.update({ collection: 'users', id: editor.id, data: { tenants: [{ tenant: other.id }] } })
     const changedMembership = await invoke('users/me', { headers })
-    assert.equal((await changedMembership.json()).user.tenants[0].tenant.id, other.id)
+    const accountOnOldHost = (await changedMembership.json()).user
+    assert.ok(accountOnOldHost, 'Changing membership does not remove access to your own account')
+    assert.equal(accountOnOldHost.tenants[0].tenant, other.id, 'A tenant portal does not populate another tenant’s metadata')
     const blocked = await invoke(`services/${service.id}?locale=${targetLocale}&draft=true`, { headers })
     assert.equal(blocked.status, 404, 'Refreshed tokens must use current database memberships, not stale token claims')
     const deniedWrite = await invoke(`services/${service.id}?locale=${targetLocale}&publishSpecificLocale=${targetLocale}`, {

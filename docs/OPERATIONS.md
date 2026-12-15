@@ -85,7 +85,14 @@ Staff sessions remain two hours, with HttpOnly, SameSite=Lax and production
 Secure cookies. Browser writes to `/admin` and `/api` must originate from the
 same explicit CMS origin as their destination. Cookie-less, origin-less
 header-authenticated server integrations retain Payload's normal authorization.
-Anonymous GET reads are not routed through tenant pinning.
+Each CMS hostname keeps its own login cookie. Switching to a workspace without
+an active session on that hostname opens its sign-in screen. Anonymous GET reads
+are not routed through tenant pinning.
+
+The tenant hostname narrows staff access to that workspace, including when a
+super-admin opens a record directly. Tenant staff also need a current membership.
+The HQ hostname is the place to manage tenant records, billing, accounts and
+membership changes.
 
 `CMS_TRUSTED_ORIGINS` is an optional comma-separated list of exact HTTPS CMS
 origins. The default trusted origins are `https://serviettelab.com` and

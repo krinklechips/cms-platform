@@ -1,5 +1,6 @@
 import { APIError, type CollectionConfig } from 'payload'
 import { cmsResetEmail } from '../lib/cms-reset-email'
+import { isPlatformRequest } from '../lib/workspace-access'
 
 const isSuperAdmin = (user: unknown): boolean =>
   Boolean((user as { roles?: string[] } | null)?.roles?.includes('super-admin'))
@@ -74,7 +75,7 @@ export const Users: CollectionConfig = {
       access: {
         // Only platform staff may change roles (a tenant admin must never
         // promote themselves to super-admin).
-        update: ({ req: { user } }) => isSuperAdmin(user),
+        update: async ({ req }) => isSuperAdmin(req.user) && await isPlatformRequest(req),
       },
     },
   ],
