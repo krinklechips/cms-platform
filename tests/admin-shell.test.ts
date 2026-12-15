@@ -154,7 +154,7 @@ test('HQ reads only tenant identities and makes the appropriate workspace the ma
     depth: 0, pagination: false, limit: 0, overrideAccess: false, user: superAdmin,
   })
   assert.match(html, /2 tenants/)
-  assert.match(html, /href="https:\/\/roomchang\.serviettelab\.com\/admin" aria-label="Open workspace for Roomchang"/)
+  assert.match(html, /href="https:\/\/roomchang\.serviettelab\.com\/workspace-sign-in" aria-label="Open workspace for Roomchang"/)
   assert.doesNotMatch(html, /href="https:\/\/roomchang\.com\/admin"|Invoices|Monthly subscription|1 \/ 1 \/ 1/)
   assert.match(html, /href="\/admin\/collections\/tenants\/1\/details"/)
   assert.match(html, /aria-label="Open workspace for Other workspace" href="\/admin\/collections\/tenants\/2\/details"/)
@@ -181,8 +181,8 @@ test('workspace URL selection excludes the platform origin and ambiguous CMS dom
     { id: 1, domains: [{ domain: 'serviettelab.com' }, { domain: 'shared.example' }, { domain: 'enoch.example' }] },
     { id: 2, domains: [{ domain: 'shared.example' }, { domain: 'tenant.example' }] },
     { id: 3, domains: [{ domain: 'https://enoch.example' }] },
-  ], '/manage', { NODE_ENV: 'production', CMS_TRUSTED_ORIGINS: 'https://shared.example,https://enoch.example' })
-  assert.deepEqual([...links], [[1, { href: 'https://enoch.example/manage', host: 'enoch.example' }]])
+  ], { NODE_ENV: 'production', CMS_TRUSTED_ORIGINS: 'https://shared.example,https://enoch.example' })
+  assert.deepEqual([...links], [[1, { href: 'https://enoch.example/workspace-sign-in', host: 'enoch.example' }]])
 })
 
 test('tenant details use saved subscriptions and count only the selected tenant’s invoices', async () => {
@@ -307,6 +307,7 @@ test('manager workspace switcher links only validated workspaces and retains ten
     'next/headers': { headers: async () => new Headers({ host: 'roomchang.serviettelab.com', 'x-forwarded-host': 'cms.example' }) },
     '@/lib/get-tenant-by-host': { getTenantIdentityByHost: async (_payload: unknown, host: string) => { resolvedHost = host; return { id: 1 } } },
     '@/lib/cms-browser-security': {
+      cmsRequestHost: (headers: Headers) => headers.get('host'),
       cmsPublicOrigin: () => 'https://serviettelab.com',
       trustedCMSOrigins: () => [
         'https://serviettelab.com', 'https://roomchang.serviettelab.com', 'https://wearenoch.serviettelab.com', 'https://shared.example',
@@ -328,7 +329,7 @@ test('manager workspace switcher links only validated workspaces and retains ten
   assert.match(html, /<details class="cms-workspace-switcher"><summary>Switch workspace<\/summary>/)
   assert.match(html, /href="https:\/\/serviettelab\.com\/admin\/collections\/tenants">Manage tenants/)
   assert.match(html, /aria-current="true">Roomchang/)
-  assert.match(html, /href="https:\/\/wearenoch\.serviettelab\.com\/admin">ENOCH/)
+  assert.match(html, /href="https:\/\/wearenoch\.serviettelab\.com\/workspace-sign-in">ENOCH/)
   assert.match(html, /href="https:\/\/serviettelab\.com\/admin\/collections\/tenants\/3" aria-label="Manage Other tenant"/)
   assert.match(html, /href="https:\/\/serviettelab\.com\/admin\/collections\/tenants\/4" aria-label="Manage Shared host A"/)
   assert.doesNotMatch(html, /href="https:\/\/(?:roomchang\.serviettelab\.com|wearenoch\.com|other\.example|shared\.example)\//)
@@ -375,6 +376,7 @@ test('workspace switcher skips ordinary accounts and unknown workspaces and keep
       getTenantIdentityByHost: async () => { hostReads++; return tenantResolves ? { id: 1 } : null },
     },
     '@/lib/cms-browser-security': {
+      cmsRequestHost: (headers: Headers) => headers.get('host'),
       cmsPublicOrigin: () => 'https://serviettelab.com',
       trustedCMSOrigins: () => ['https://serviettelab.com'],
     },

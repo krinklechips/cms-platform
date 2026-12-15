@@ -18,6 +18,13 @@ function normalizedOrigin(value: string, environment: Environment): string {
 export const cmsPublicOrigin = (environment: Environment = process.env): string =>
   normalizedOrigin(environment.CMS_PUBLIC_URL || DEFAULT_ORIGINS[0], environment)
 
+export function isPlatformHost(host: string, environment: Environment = process.env) {
+  const platform = new URL(cmsPublicOrigin(environment))
+  return host === platform.hostname ||
+    (host === 'www.serviettelab.com' && platform.origin === 'https://serviettelab.com') ||
+    (environment.NODE_ENV !== 'production' && ['localhost', '127.0.0.1'].includes(host))
+}
+
 /** Explicit server-owned entries only; neither forwarded hosts nor tenant web
  * domains may silently extend cookie authentication's trust boundary. */
 export function trustedCMSOrigins(environment: Environment = process.env): string[] {
@@ -28,6 +35,16 @@ export function trustedCMSOrigins(environment: Environment = process.env): strin
   ])]
 }
 
+export function cmsRequestHost(headers?: Pick<Headers, 'get'> | null, environment: Environment = process.env) {
+  const host = headers?.get('host')?.toLowerCase()
+  if (!host || host !== environment.RENDER_EXTERNAL_HOSTNAME?.toLowerCase()) return host
+  // Render can pass its own authority for tenant aliases. Only restore
+  // configured tenant hosts. HQ access always uses the platform's direct host.
+  const forwarded = headers?.get('x-forwarded-host')?.toLowerCase()
+  const origin = trustedCMSOrigins(environment).find(candidate => new URL(candidate).host === forwarded)
+  return origin && !isPlatformHost(new URL(origin).hostname, environment) ? forwarded : host
+}
+
 export function allowCMSBrowserWrite(request: NextRequest, environment: Environment = process.env): boolean {
   if (['GET', 'HEAD', 'OPTIONS'].includes(request.method.toUpperCase())) return true
   const origin = request.headers.get('origin')
@@ -35,7 +52,7 @@ export function allowCMSBrowserWrite(request: NextRequest, environment: Environm
   try {
     const internal = new URL(request.url)
     // Render terminates HTTPS before Next.js, so request.url can be internal.
-    const host = request.headers.get('host') || internal.host
+    const host = cmsRequestHost(request.headers, environment) || internal.host
     const protocol = request.headers.get('x-forwarded-proto') || internal.protocol.slice(0, -1)
     const target = normalizedOrigin(`${protocol}://${host}`, environment)
     if (!trustedCMSOrigins(environment).includes(target)) return false

@@ -85,9 +85,12 @@ Staff sessions remain two hours, with HttpOnly, SameSite=Lax and production
 Secure cookies. Browser writes to `/admin` and `/api` must originate from the
 same explicit CMS origin as their destination. Cookie-less, origin-less
 header-authenticated server integrations retain Payload's normal authorization.
-Each CMS hostname keeps its own login cookie. Switching to a workspace without
-an active session on that hostname opens its sign-in screen. Anonymous GET reads
-are not routed through tenant pinning.
+Each CMS hostname keeps its own login cookie. Super-admins can open a workspace
+from HQ or the workspace switcher using their current HQ session. The CMS
+exchanges a one-minute, single-use grant for a browser session bound to the
+destination workspace. Its lifetime ends with the issuing HQ session. Tenant
+staff sign in on their own workspace. Tenant logout ends the current workspace
+session. Signing out of HQ invalidates the sessions it issued.
 
 The tenant hostname narrows staff access to that workspace, including when a
 super-admin opens a record directly. Tenant staff also need a current membership.
@@ -101,11 +104,13 @@ Add a newly onboarded CMS hostname here
 before staff use it. Never add a wildcard, untrusted sibling, or public website
 domain just because it belongs to a tenant. Local HTTP exceptions are limited
 to explicitly configured loopback origins outside production. CMS routes use
-the request's `Host` header for workspace selection. The host and forwarded
-protocol must form one of the configured origins for browser writes.
+the request's `Host` for workspace selection. Requests to the Render service
+authority can resolve only configured tenant origins through the forwarded host.
+HQ access requires a direct HQ hostname. Browser writes must come from the
+resolved origin. Handoff sessions always use their verified tenant ID.
 
-`CMS_PUBLIC_URL` controls the canonical password-reset link origin; it defaults
-to `https://serviettelab.com`. Reset email links never trust request Host/Origin
+`CMS_PUBLIC_URL` sets the canonical HQ origin for workspace sign-in and
+password-reset links. It defaults to `https://serviettelab.com`. Reset email links never trust request Host/Origin
 headers. Do not make the global Payload serverURL canonical: requests and
 cookies must remain on the active tenant portal. SMTP remains a separate
 configuration step; adding this generator does not enable email delivery.

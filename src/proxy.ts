@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { allowCMSBrowserWrite } from './lib/cms-browser-security'
+import { cmsRequestHost, allowCMSBrowserWrite } from './lib/cms-browser-security'
 
 /**
  * LAYER 2 of host scoping — pin the multi-tenant plugin's `payload-tenant`
@@ -31,7 +31,7 @@ export default function proxy(req: NextRequest) {
   }
   if (!req.nextUrl.pathname.startsWith('/admin')) return
   try {
-    const host = (req.headers.get('host') ?? '')
+    const host = (cmsRequestHost(req.headers) ?? '')
       .split(':')[0]
       .trim()
       .toLowerCase()

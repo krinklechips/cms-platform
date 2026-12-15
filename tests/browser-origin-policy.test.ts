@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { NextRequest } from 'next/server'
 import proxy, { config } from '../src/proxy'
-import { cmsPublicOrigin, trustedCMSOrigins } from '../src/lib/cms-browser-security'
+import { allowCMSBrowserWrite, cmsPublicOrigin, cmsRequestHost, trustedCMSOrigins } from '../src/lib/cms-browser-security'
 
 test('production browser trust contains explicit HTTPS CMS origins, never website domains or wildcards', () => {
   const environment = { NODE_ENV: 'production' }
@@ -38,6 +38,26 @@ test('hosted browser writes use the request Host with the forwarded HTTPS scheme
   for (const origin of ['https://serviettelab.com', 'https://untrusted-sibling.serviettelab.com', 'null']) {
     assert.equal(proxy(new NextRequest('http://localhost:10000/api/pages', { method: 'POST', headers: { ...headers, Origin: origin } }))?.status, 403)
   }
+})
+
+test('the Render service authority maps only configured tenant origins', () => {
+  const render = 'cms-fixture.onrender.com'
+  const environment = { NODE_ENV: 'production', RENDER_EXTERNAL_HOSTNAME: render }
+  const hosted = (destination: string) => new Headers({ Host: render, 'X-Forwarded-Host': destination })
+  const tenant = 'roomchang.serviettelab.com'
+  assert.equal(cmsRequestHost(hosted(tenant), environment), tenant)
+  assert.equal(cmsRequestHost(hosted('serviettelab.com'), environment), render)
+  assert.equal(cmsRequestHost(hosted('other.serviettelab.com'), environment), render)
+  assert.equal(cmsRequestHost(hosted(`${tenant}, serviettelab.com`), environment), render)
+  assert.equal(cmsRequestHost(new Headers({ Host: 'unlisted.example', 'X-Forwarded-Host': tenant }), environment), 'unlisted.example')
+
+  const write = (origin: string) => new NextRequest('http://localhost:10000/api/pages', {
+    method: 'PATCH',
+    headers: { Host: render, 'X-Forwarded-Host': tenant, 'X-Forwarded-Proto': 'https',
+      Cookie: 'payload-token=synthetic', Origin: origin },
+  })
+  assert.equal(allowCMSBrowserWrite(write(`https://${tenant}`), environment), true)
+  assert.equal(allowCMSBrowserWrite(write('https://wearenoch.serviettelab.com'), environment), false)
 })
 
 test('unsafe originless cookie requests cannot fall back to same-site metadata or forged Authorization', () => {

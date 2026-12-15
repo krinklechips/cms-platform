@@ -1,3 +1,4 @@
+import { cmsRequestHost } from '@/lib/cms-browser-security'
 import { headers as getHeaders } from 'next/headers.js'
 import { getPayload } from 'payload'
 import React from 'react'
@@ -47,7 +48,7 @@ export default async function HomePage() {
   const headers = await getHeaders()
   const payloadConfig = await config
   const payload = await getPayload({ config: payloadConfig })
-  const host = headers.get('host')
+  const host = cmsRequestHost(headers)
   const tenant = await getTenantByHost(payload, host)
 
   if (tenant) {

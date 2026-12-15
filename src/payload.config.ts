@@ -65,7 +65,7 @@ import { withEditorialAudit } from './lib/editorial-audit'
 import { cmsEmailAdapter } from './lib/cms-email'
 import { getPreviewUrl, PREVIEW_COLLECTIONS } from './lib/preview-routes'
 import { postgresConnection } from './lib/postgres-connection.mjs'
-import { trustedCMSOrigins } from './lib/cms-browser-security'
+import { cmsRequestHost, trustedCMSOrigins } from './lib/cms-browser-security'
 import { logServiceWriteDenial } from './lib/service-write-diagnostics'
 import { enforceWorkspaceOwnership, isPlatformRequest, scopeWorkspaceContent, scopeWorkspaceUsers } from './lib/workspace-access'
 
@@ -259,7 +259,7 @@ export default buildConfig({
       method: 'get',
       handler: async (req) => {
         const domain =
-          req.searchParams?.get('domain') ?? req.headers.get('host')
+          req.searchParams?.get('domain') ?? cmsRequestHost(req.headers)
         const tenant = await getTenantByHost(req.payload, normalizeHost(domain))
         return Response.json(
           { modules: tenant?.moduleKeys ?? [] },

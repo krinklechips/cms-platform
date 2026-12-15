@@ -1,3 +1,4 @@
+import { cmsRequestHost } from '@/lib/cms-browser-security'
 import { NextResponse } from 'next/server'
 import { headers as nextHeaders } from 'next/headers'
 import { getPayload } from 'payload'
@@ -29,7 +30,7 @@ export async function GET(request: Request): Promise<Response> {
   // Build the redirect from the request's Host and original protocol.
   const h0 = await nextHeaders()
   const proto = h0.get('x-forwarded-proto') ?? 'https'
-  const publicHost = h0.get('host') ?? url.host
+  const publicHost = cmsRequestHost(h0) ?? url.host
   const res = NextResponse.redirect(`${proto}://${publicHost}${next}`, 307)
 
   // Loop-breaker default: if we end up not pinning for ANY reason, tell the

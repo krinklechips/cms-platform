@@ -1,3 +1,4 @@
+import { cmsRequestHost } from './cms-browser-security'
 import type { CollectionConfig, PayloadRequest } from 'payload'
 import { getTenantByHost, type TenantBranding } from './get-tenant-by-host'
 
@@ -20,7 +21,7 @@ export const getHostTenant = async (req: PayloadRequest): Promise<TenantBranding
     if (ctx && HOST_TENANT_CTX in ctx) {
       return ctx[HOST_TENANT_CTX] as TenantBranding | null
     }
-    const host = req?.headers?.get('host')
+    const host = cmsRequestHost(req?.headers)
     const tenant = req?.payload ? await getTenantByHost(req.payload, host) : null
     if (ctx) ctx[HOST_TENANT_CTX] = tenant
     return tenant

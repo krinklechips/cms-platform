@@ -1,7 +1,7 @@
 import React from 'react'
 import { headers as nextHeaders } from 'next/headers'
 import type { Payload } from 'payload'
-import { cmsPublicOrigin } from '@/lib/cms-browser-security'
+import { cmsRequestHost, cmsPublicOrigin } from '@/lib/cms-browser-security'
 import { tenantRecordHref, workspaceLinks } from '@/lib/workspace-links'
 import { getTenantIdentityByHost } from '@/lib/get-tenant-by-host'
 
@@ -14,7 +14,7 @@ export const PlatformBackLink: React.FC<ServerProps> = async ({ payload, user })
   if (!payload || !user?.roles?.includes('super-admin')) return null
 
   const headers = await nextHeaders().catch(() => null)
-  const host = headers?.get('host')
+  const host = cmsRequestHost(headers)
   if (!host) return null
   const current = await getTenantIdentityByHost(payload, host).catch(() => null)
   if (!current) return null
@@ -32,7 +32,7 @@ export const PlatformBackLink: React.FC<ServerProps> = async ({ payload, user })
     overrideAccess: true,
   }).then(result => result.docs).catch(() => [])
 
-  const links = workspaceLinks(tenants, adminRoute)
+  const links = workspaceLinks(tenants)
 
   return (
     <details className="cms-workspace-switcher">

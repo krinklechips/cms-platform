@@ -1,3 +1,4 @@
+import { cmsRequestHost } from '@/lib/cms-browser-security'
 import { getDentalWorkspace } from '@/lib/dental-workspaces'
 import React from 'react'
 import Link from 'next/link'
@@ -35,7 +36,7 @@ export const TenantNavBanner: React.FC<ServerProps> = async ({ payload, user }) 
 
   try {
     const h = await nextHeaders()
-    const host = h.get('host')
+    const host = cmsRequestHost(h)
     if (payload) {
       const hostTenant = await getTenantByHost(payload, host)
       if (hostTenant) {
