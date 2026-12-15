@@ -6,7 +6,8 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { NextRequest } from 'next/server'
 import { sqliteAdapter } from '@payloadcms/db-sqlite'
-import { createPayloadRequest, getPayload, handleEndpoints, refreshOperation } from 'payload'
+import { createLocalReq, createPayloadRequest, getPayload, handleEndpoints, refreshOperation } from 'payload'
+import { applyUserReadAccess } from 'payload/internal'
 import { workspaceSignInHandlers } from '../src/lib/workspace-sign-in'
 import { WORKSPACE_SIGN_IN_PATH } from '../src/lib/workspace-links'
 import { loadPayloadConfig } from './helpers/load-payload-config'
@@ -168,6 +169,22 @@ test('native HQ sessions hand off only to the requested tenant in the initiating
     assert.equal((await readDraft(first, workspaceCookie, firstPage.id)).status, 200)
     assert.equal((await readDraft(first, workspaceCookie, secondPage.id)).status, 404)
     assert.equal((await readDraft(hq, hqCookie, secondPage.id)).status, 200)
+    // Payload's admin renders tenant options with a sanitized user and no
+    // explicit request headers on the subsequent Local API query.
+    const headers = new Headers({ Cookie: workspaceCookie })
+    applyHost(headers, new URL(first))
+    const { user } = await cms.auth({ headers })
+    assert.ok(user)
+    const adminReq = await createLocalReq({ user, req: { headers } }, cms)
+    const adminUser = await applyUserReadAccess({
+      collection: cms.collections.users.config, depth: 0, overrideAccess: false,
+      req: adminReq, showHiddenFields: false, user,
+    })
+    const tenantOptions = await cms.find({
+      collection: 'tenants', depth: 0, overrideAccess: false, select: { name: true }, user: adminUser,
+    })
+    assert.deepEqual(tenantOptions.docs.map(tenant => tenant.id), [firstTenant.id])
+
     const opened = await (await readDraft(first, workspaceCookie, firstPage.id)).json()
     const saved = await api(first, `pages/${firstPage.id}?draft=true`, { method: 'PATCH',
       headers: { Cookie: workspaceCookie, Origin: first, 'Content-Type': 'application/json' },

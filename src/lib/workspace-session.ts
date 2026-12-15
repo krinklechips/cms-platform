@@ -19,7 +19,7 @@ import { cmsRequestHost, cmsPublicOrigin, isPlatformHost, trustedCMSOrigins } fr
 import { getTenantIdentityByHost } from './get-tenant-by-host'
 
 const strategy = 'workspace-session'
-const signedInWorkspaces = new WeakMap<object, { exp: number; token: string; tenantId: string | number }>()
+const signedInWorkspaces = new WeakMap<object, { exp: number; token: string }>()
 
 export type HQWorkspaceSession = {
   userId: string | number
@@ -195,8 +195,11 @@ const authenticate: AuthStrategyFunction = async ({ headers, payload, isGraphQL,
   if (!user?.roles?.includes('super-admin') || (auth.verify && !('_verified' in user && user._verified)) ||
       !(sessionExpiry(user, workspace.sid) > now) ||
       !(sessionExpiry(user, workspace.sourceSid) > now)) return { user: null }
-  const scopedUser = { ...user, collection: 'users' as const, _sid: workspace.sid, _strategy: strategy }
-  signedInWorkspaces.set(scopedUser, { exp: workspace.exp, token: browser.token, tenantId: tenant.id })
+  // Payload copies the authenticated user before its native tenant provider
+  // reads tenant options through the Local API without request headers.
+  const scopedUser = { ...user, collection: 'users' as const, _sid: workspace.sid, _strategy: strategy,
+    _workspaceTenantId: tenant.id }
+  signedInWorkspaces.set(scopedUser, { exp: workspace.exp, token: browser.token })
   return { user: scopedUser }
 }
 
@@ -206,7 +209,10 @@ export const isWorkspaceSession = (user: object | null | undefined): boolean =>
   !!user && '_strategy' in user && user._strategy === strategy
 
 export function workspaceSessionTenant(user: object) {
-  return signedInWorkspaces.get(user)?.tenantId
+  if (isWorkspaceSession(user) && '_workspaceTenantId' in user) {
+    const id = user._workspaceTenantId
+    if (typeof id === 'number' || typeof id === 'string') return id
+  }
 }
 
 /** Keep native refresh from extending the backing row beyond the signed expiry. */
