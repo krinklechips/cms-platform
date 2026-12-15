@@ -11,9 +11,10 @@ import {
   SiteActivityDashboard,
 } from './SiteActivityDashboard'
 import { gatherActivity } from '@/lib/site-activity'
-import { getTenantByHost, type TenantBranding } from '@/lib/get-tenant-by-host'
+import { getTenantByHost, normalizeHost, type TenantBranding } from '@/lib/get-tenant-by-host'
 import { getMeanpackWorkspace, hasWorkspaceMembership } from '@/lib/meanpack-workspace'
 import { MeanpackDashboard } from './MeanpackDashboard'
+import { isPlatformHost } from '@/lib/workspace-access'
 
 /**
  * Dashboard VIEW override (admin.components.views.dashboard.Component).
@@ -53,13 +54,14 @@ export const PlatformDashboardView: React.FC<ViewProps> = async (props) => {
   const user = props?.initPageResult?.req?.user ?? props?.user ?? null
   const payload = props?.initPageResult?.req?.payload ?? props?.payload
 
-  let hostTenant: TenantBranding | null = null
-  try {
-    const h = await nextHeaders()
-    const host = h.get('x-forwarded-host') ?? h.get('host')
-    hostTenant = await getTenantByHost(payload as Payload, host)
-  } catch {
-    // Host resolution is best-effort; fall back to the platform view.
+  const headers = await nextHeaders().catch(() => null)
+  const host = normalizeHost(headers?.get('host'))
+  const atPlatform = isPlatformHost(host)
+  const hostTenant = payload && host && !atPlatform
+    ? await getTenantByHost(payload as Payload, host).catch(() => null) : null
+
+  if (!hostTenant && !atPlatform) {
+    return <Gutter><h2>Workspace unavailable</h2><p>Open your CMS workspace from the Serviette Labs dashboard.</p></Gutter>
   }
 
   if (!user?.roles?.includes('super-admin') && !hasWorkspaceMembership(hostTenant, user)) {

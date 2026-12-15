@@ -6,7 +6,7 @@ import { assertFolderWriteOrigin, mediaFolderCatalog } from '../src/lib/media-fo
 import * as folderTools from '../src/lib/media-folders'
 
 const editor = { id: 7, roles: ['editor'], tenants: [{ tenant: 1 }] }
-const request = () => ({ user: editor, context: {}, query: {}, headers: new Headers(),
+const request = () => ({ user: editor, context: {}, query: {}, payloadAPI: 'local', headers: new Headers(),
   payload: { findByID: async () => ({ id: 1, slug: 'roomchang' }) } })
 const validate = (data: Record<string, unknown>, originalDoc?: Record<string, unknown>) => {
   const hook = Media.hooks!.beforeValidate![0]!
@@ -122,10 +122,12 @@ test('new folder names become safe nested paths without modifying existing paren
 
 test('browser folder writes reject foreign origins but allow the current hosted workspace and authenticated server clients', () => {
   const req = { url: 'http://internal-host/api/media/folders', headers: new Headers({ origin: 'https://roomchang.serviettelab.com',
-    'x-forwarded-host': 'roomchang.serviettelab.com', 'x-forwarded-proto': 'https' }) }
+    host: 'roomchang.serviettelab.com', 'x-forwarded-host': 'serviettelab.com', 'x-forwarded-proto': 'https' }) }
   assert.doesNotThrow(() => assertFolderWriteOrigin(req as never))
-  req.headers.set('origin', 'https://foreign.example')
-  assert.throws(() => assertFolderWriteOrigin(req as never), /workspace/)
+  for (const origin of ['https://foreign.example', 'https://serviettelab.com', 'http://internal-host']) {
+    req.headers.set('origin', origin)
+    assert.throws(() => assertFolderWriteOrigin(req as never), /workspace/)
+  }
   req.headers.delete('origin')
   assert.doesNotThrow(() => assertFolderWriteOrigin(req as never))
 })

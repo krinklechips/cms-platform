@@ -1,6 +1,7 @@
 import type { Access, CollectionConfig, Where } from 'payload'
 import { denyEditorialAuditDelete, requireEditorialAuditAppend } from '../lib/editorial-audit'
-import { getHostTenant, withHostScope } from '../lib/host-scope'
+import { requestWorkspace } from '../lib/workspace-access'
+import { withHostScope } from '../lib/host-scope'
 
 const staff = (user: unknown) => {
   const actor = user as { collection?: string; roles?: string[] } | null
@@ -9,8 +10,9 @@ const staff = (user: unknown) => {
 const readAudit: Access = async ({ req }): Promise<boolean | Where> => {
   if (!staff(req.user)) return false
   const user = req.user as unknown as { roles: string[]; tenants?: { tenant?: string | number | { id: string | number } }[] }
-  const host = await getHostTenant(req)
-  const hostFilter: Where | undefined = host ? { tenant: { equals: host.id } } : undefined
+  const workspace = await requestWorkspace(req)
+  if (workspace.kind === 'unavailable') return false
+  const hostFilter: Where | undefined = workspace.kind === 'tenant' ? { tenant: { equals: workspace.id } } : undefined
   if (user.roles.includes('super-admin')) return hostFilter ?? true
   const ids = (user.tenants ?? []).map(row => typeof row.tenant === 'object' && row.tenant ? row.tenant.id : row.tenant)
     .filter((id): id is string | number => typeof id === 'string' || typeof id === 'number')

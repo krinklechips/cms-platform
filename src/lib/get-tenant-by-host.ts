@@ -1,4 +1,4 @@
-import type { Payload } from 'payload'
+import type { Payload, PayloadRequest } from 'payload'
 
 export type TenantBranding = {
   id: number | string
@@ -14,7 +14,9 @@ export const normalizeHost = (raw: string | null | undefined): string =>
   (raw ?? '').split(':')[0].trim().toLowerCase()
 
 /** Resolve the host for a public content read without loading branding or entitlements. */
-export async function getTenantIdentityByHost(payload: Payload, rawHost: string | null | undefined) {
+export async function getTenantIdentityByHost(payload: Payload, rawHost: string | null | undefined,
+  options: { requireUnique?: boolean; req?: PayloadRequest } = {},
+) {
   const host = normalizeHost(rawHost)
   if (!host) return null
   const { docs } = await payload.find({
@@ -22,11 +24,12 @@ export async function getTenantIdentityByHost(payload: Payload, rawHost: string 
     where: { 'domains.domain': { equals: host } },
     select: { slug: true },
     depth: 0,
-    limit: 1,
+    limit: options.requireUnique ? 2 : 1,
     pagination: false,
     overrideAccess: true,
+    ...(options.req ? { req: options.req } : {}),
   })
-  return docs[0] ?? null
+  return docs.length === 1 ? docs[0] : null
 }
 
 /**
@@ -37,15 +40,15 @@ export async function getTenantIdentityByHost(payload: Payload, rawHost: string 
 export async function getTenantByHost(payload: Payload, rawHost: string | null | undefined): Promise<TenantBranding | null> {
   const host = normalizeHost(rawHost)
   if (!host) return null
-  const tenant = (
-    await payload.find({
-      collection: 'tenants',
-      where: { 'domains.domain': { equals: host } },
-      depth: 1, // populates logo + subscription modules
-      limit: 1,
-      overrideAccess: true,
-    })
-  ).docs[0] as
+  const { docs } = await payload.find({
+    collection: 'tenants',
+    where: { 'domains.domain': { equals: host } },
+    depth: 1, // populates logo + subscription modules
+    limit: 2,
+    pagination: false,
+    overrideAccess: true,
+  })
+  const tenant = (docs.length === 1 ? docs[0] : undefined) as
     | {
         id: number | string
         name: string

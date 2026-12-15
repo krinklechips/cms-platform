@@ -1,4 +1,5 @@
 import type { CollectionBeforeChangeHook, CollectionConfig, Where } from 'payload'
+import { isPlatformRequest, requestWorkspace } from '../lib/workspace-access'
 
 const isSuperAdmin = (user: unknown): boolean =>
   Boolean((user as { roles?: string[] } | null)?.roles?.includes('super-admin'))
@@ -82,18 +83,21 @@ export const Invoices: CollectionConfig = {
     defaultColumns: ['tenant', 'periodStart', 'status', 'total'],
   },
   access: {
-    read: ({ req: { user } }): boolean | Where => {
-      if (isSuperAdmin(user)) return true
-      // Billing is tenant-ADMIN business: editors have no reason to see it
-      // (functional battery, 2026-09-23).
-      const roles = (user as { roles?: string[] } | null)?.roles ?? []
-      if (!roles.includes('tenant-admin')) return false
-      const ids = userTenantIds(user)
-      return ids.length ? { tenant: { in: ids } } : false
+    read: async ({ req }): Promise<boolean | Where> => {
+      if (!req.user) return false
+      const workspace = await requestWorkspace(req)
+      if (workspace.kind === 'unavailable') return false
+      const admin = isSuperAdmin(req.user)
+      const ids = req.user.roles?.includes('tenant-admin') ? userTenantIds(req.user) : []
+      if (workspace.kind === 'tenant') {
+        return admin || ids.some(id => String(id) === String(workspace.id))
+          ? { tenant: { equals: workspace.id } } : false
+      }
+      return admin || (ids.length ? { tenant: { in: ids } } : false)
     },
-    create: ({ req: { user } }) => isSuperAdmin(user),
-    update: ({ req: { user } }) => isSuperAdmin(user),
-    delete: ({ req: { user } }) => isSuperAdmin(user),
+    create: async ({ req }) => isSuperAdmin(req.user) && await isPlatformRequest(req),
+    update: async ({ req }) => isSuperAdmin(req.user) && await isPlatformRequest(req),
+    delete: async ({ req }) => isSuperAdmin(req.user) && await isPlatformRequest(req),
   },
   hooks: {
     beforeChange: [buildInvoice],

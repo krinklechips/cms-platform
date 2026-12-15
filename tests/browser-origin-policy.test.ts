@@ -30,8 +30,9 @@ test('public reads, preflight, and cookie-less API clients are not blocked by th
   }
 })
 
-test('forwarded HTTPS host is checked explicitly rather than trusting a sibling Origin or internal URL', () => {
-  const headers = { Cookie: 'payload-token=synthetic; payload-tenant=1', 'X-Forwarded-Host': 'roomchang.serviettelab.com', 'X-Forwarded-Proto': 'https',
+test('hosted browser writes use the request Host with the forwarded HTTPS scheme', () => {
+  const headers = { Cookie: 'payload-token=synthetic; payload-tenant=1', Host: 'roomchang.serviettelab.com',
+    'X-Forwarded-Host': 'serviettelab.com', 'X-Forwarded-Proto': 'https',
     Origin: 'https://roomchang.serviettelab.com', 'Sec-Fetch-Site': 'same-origin' }
   assert.equal(proxy(new NextRequest('http://localhost:10000/api/pages', { method: 'POST', headers })), undefined)
   for (const origin of ['https://serviettelab.com', 'https://untrusted-sibling.serviettelab.com', 'null']) {

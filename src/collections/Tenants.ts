@@ -1,5 +1,6 @@
 import type { CollectionBeforeChangeHook, CollectionConfig, Where } from 'payload'
 import { TENANT_DETAILS_PATH } from '../lib/workspace-links'
+import { isPlatformRequest, requestWorkspace } from '../lib/workspace-access'
 
 const isSuperAdmin = (user: unknown): boolean =>
   Boolean((user as { roles?: string[] } | null)?.roles?.includes('super-admin'))
@@ -83,14 +84,21 @@ export const Tenants: CollectionConfig = {
     },
   },
   access: {
-    read: ({ req: { user } }): boolean | Where => {
-      if (isSuperAdmin(user)) return true
-      const ids = userTenantIds(user)
-      return ids.length ? { id: { in: ids } } : false
+    read: async ({ req }): Promise<boolean | Where> => {
+      if (!req.user) return false
+      const workspace = await requestWorkspace(req)
+      if (workspace.kind === 'unavailable') return false
+      const admin = isSuperAdmin(req.user)
+      const ids = userTenantIds(req.user)
+      if (workspace.kind === 'tenant') {
+        return admin || ids.some(id => String(id) === String(workspace.id))
+          ? { id: { equals: workspace.id } } : false
+      }
+      return admin || (ids.length ? { id: { in: ids } } : false)
     },
-    create: ({ req: { user } }) => isSuperAdmin(user),
-    update: ({ req: { user } }) => isSuperAdmin(user),
-    delete: ({ req: { user } }) => isSuperAdmin(user),
+    create: async ({ req }) => isSuperAdmin(req.user) && await isPlatformRequest(req),
+    update: async ({ req }) => isSuperAdmin(req.user) && await isPlatformRequest(req),
+    delete: async ({ req }) => isSuperAdmin(req.user) && await isPlatformRequest(req),
   },
   hooks: {
     beforeChange: [recomputeEnabledCollections],

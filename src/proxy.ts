@@ -31,7 +31,7 @@ export default function proxy(req: NextRequest) {
   }
   if (!req.nextUrl.pathname.startsWith('/admin')) return
   try {
-    const host = (req.headers.get('x-forwarded-host') ?? req.headers.get('host') ?? '')
+    const host = (req.headers.get('host') ?? '')
       .split(':')[0]
       .trim()
       .toLowerCase()

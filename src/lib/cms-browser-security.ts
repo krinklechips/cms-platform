@@ -34,8 +34,8 @@ export function allowCMSBrowserWrite(request: NextRequest, environment: Environm
   if (!origin && !request.cookies.has('payload-token')) return true // Header-authenticated server clients use Payload's normal auth.
   try {
     const internal = new URL(request.url)
-    // Render forwards the public origin; request.url itself can be localhost.
-    const host = request.headers.get('x-forwarded-host') || request.headers.get('host') || internal.host
+    // Render terminates HTTPS before Next.js, so request.url can be internal.
+    const host = request.headers.get('host') || internal.host
     const protocol = request.headers.get('x-forwarded-proto') || internal.protocol.slice(0, -1)
     const target = normalizedOrigin(`${protocol}://${host}`, environment)
     if (!trustedCMSOrigins(environment).includes(target)) return false

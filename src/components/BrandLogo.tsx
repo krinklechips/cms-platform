@@ -13,7 +13,7 @@ import { getTenantByHost } from '@/lib/get-tenant-by-host'
 async function resolveBranding(): Promise<{ src: string; alt: string }> {
   try {
     const h = await nextHeaders()
-    const host = h.get('x-forwarded-host') ?? h.get('host')
+    const host = h.get('host')
     const payload = await getPayload({ config })
     const tenant = await getTenantByHost(payload, host)
     if (tenant?.logoUrl) return { src: tenant.logoUrl, alt: tenant.name }

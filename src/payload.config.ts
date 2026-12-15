@@ -67,9 +67,56 @@ import { getPreviewUrl, PREVIEW_COLLECTIONS } from './lib/preview-routes'
 import { postgresConnection } from './lib/postgres-connection.mjs'
 import { trustedCMSOrigins } from './lib/cms-browser-security'
 import { logServiceWriteDenial } from './lib/service-write-diagnostics'
+import { enforceWorkspaceOwnership, isPlatformRequest, scopeWorkspaceContent, scopeWorkspaceUsers } from './lib/workspace-access'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
+
+const tenantCollections = {
+  'meanpack-websites': {},
+  'enoch-pages': { tenantFieldOverrides: { access: { update: () => false }, admin: { readOnly: true } } },
+  'seo-keyword-plans': { customTenantField: true },
+  pages: {},
+  services: {},
+  doctors: {},
+  technology: {},
+  testimonials: {},
+  // NOT isGlobal: the plugin's global-doc lookup runs during Payload
+  // init — which executes inside `payload migrate` BEFORE the migration
+  // creates the table, crashing clean deploys (the chicken-and-egg that
+  // forced hand-applied SQL). Homepage is a normal tenant-scoped
+  // collection with a one-doc-per-tenant convention; the cockpit /
+  // "Open content" links deep-link straight to that doc.
+  homepage: {},
+  'home-services': {},
+  'website-text': {},
+  branches: {},
+  'site-stats': {},
+  'feature-cards': {},
+  'brand-logos': {},
+  'pricing-categories': {},
+  'pricing-items': {},
+  'pricing-comparison-sets': {},
+  'pricing-comparison-rows': {},
+  'clinical-cases': {},
+  'partner-categories': {},
+  partners: {},
+  'faq-items': {},
+  'timeline-events': {},
+  'international-treatments': {},
+  'international-steps': {},
+  'international-why-items': {},
+  'news-articles': {},
+  'community-articles': {},
+  publications: {},
+  videos: {},
+  'career-positions': {},
+  enquiries: {},
+  'booking-slots': {},
+  'dental-page-copy': {},
+  'dental-products': {},
+  media: {},
+} satisfies Parameters<typeof multiTenantPlugin>[0]['collections']
 
 /**
  * Serviette Labs CMS — multi-tenant Payload instance.
@@ -212,7 +259,7 @@ export default buildConfig({
       method: 'get',
       handler: async (req) => {
         const domain =
-          req.searchParams?.get('domain') ?? req.headers.get('x-forwarded-host') ?? req.headers.get('host')
+          req.searchParams?.get('domain') ?? req.headers.get('host')
         const tenant = await getTenantByHost(req.payload, normalizeHost(domain))
         return Response.json(
           { modules: tenant?.moduleKeys ?? [] },
@@ -268,51 +315,10 @@ export default buildConfig({
     multiTenantPlugin({
       // Tenant-scoped collections. Roomchang is tenant #1; future customers
       // get their own tenant and see only their own content.
-      collections: {
-        'meanpack-websites': {},
-        'enoch-pages': { tenantFieldOverrides: { access: { update: () => false }, admin: { readOnly: true } } },
-        'seo-keyword-plans': { customTenantField: true },
-        pages: {},
-        services: {},
-        doctors: {},
-        technology: {},
-        testimonials: {},
-        // NOT isGlobal: the plugin's global-doc lookup runs during Payload
-        // init — which executes inside `payload migrate` BEFORE the migration
-        // creates the table, crashing clean deploys (the chicken-and-egg that
-        // forced hand-applied SQL). Homepage is a normal tenant-scoped
-        // collection with a one-doc-per-tenant convention; the cockpit /
-        // "Open content" links deep-link straight to that doc.
-        homepage: {},
-        'home-services': {},
-        'website-text': {},
-        branches: {},
-        'site-stats': {},
-        'feature-cards': {},
-        'brand-logos': {},
-        'pricing-categories': {},
-        'pricing-items': {},
-        'pricing-comparison-sets': {},
-        'pricing-comparison-rows': {},
-        'clinical-cases': {},
-        'partner-categories': {},
-        partners: {},
-        'faq-items': {},
-        'timeline-events': {},
-        'international-treatments': {},
-        'international-steps': {},
-        'international-why-items': {},
-        'news-articles': {},
-        'community-articles': {},
-        publications: {},
-        videos: {},
-        'career-positions': {},
-        enquiries: {},
-        'booking-slots': {},
-        'dental-page-copy': {},
-        'dental-products': {},
-        media: {},
-      },
+      collections: Object.fromEntries(Object.entries(tenantCollections).map(([slug, options]) => [
+        slug, { ...options, accessResultOverride: scopeWorkspaceContent },
+      ])),
+      usersAccessResultOverride: scopeWorkspaceUsers,
       tenantsSlug: 'tenants',
       // Lock tenant membership: only super-admins may set/change which tenant a
       // user belongs to. Without this the plugin-injected `tenants` array has no
@@ -323,10 +329,10 @@ export default buildConfig({
       tenantsArrayField: {
         includeDefaultField: true,
         arrayFieldAccess: {
-          create: ({ req }) =>
-            Boolean((req.user as { roles?: string[] } | null)?.roles?.includes('super-admin')),
-          update: ({ req }) =>
-            Boolean((req.user as { roles?: string[] } | null)?.roles?.includes('super-admin')),
+          create: async ({ req }) =>
+            Boolean(req.user?.roles?.includes('super-admin')) && await isPlatformRequest(req),
+          update: async ({ req }) =>
+            Boolean(req.user?.roles?.includes('super-admin')) && await isPlatformRequest(req),
         },
       },
       // Serviette Labs staff (super-admin) can see/manage every tenant.
@@ -334,6 +340,13 @@ export default buildConfig({
         Boolean((user as { roles?: string[] })?.roles?.includes('super-admin')),
     }),
     (config) => {
+      for (const collection of config.collections ?? []) {
+        if (!Object.hasOwn(tenantCollections, collection.slug)) continue
+        collection.hooks = {
+          ...collection.hooks,
+          beforeValidate: [enforceWorkspaceOwnership, ...(collection.hooks?.beforeValidate ?? [])],
+        }
+      }
       // JWT auth reloads memberships from the database. Populated tenant
       // documents can otherwise make refreshed cookies exceed browser limits.
       const users = config.collections?.find(({ slug }) => slug === Users.slug)

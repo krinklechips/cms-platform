@@ -56,7 +56,8 @@ test('service denial diagnostics identify authentication without logging content
   const warn = cms.logger.warn
   cms.logger.warn = ((...args: unknown[]) => warnings.push(args)) as typeof warn
   try {
-    const tenant = await cms.db.create({ collection: 'tenants', data: { name: 'Disposable Roomchang', slug: 'roomchang', enabledCollections: ['services'] } })
+    const tenant = await cms.db.create({ collection: 'tenants', data: { name: 'Disposable Roomchang', slug: 'roomchang', enabledCollections: ['services'],
+      domains: [{ id: randomUUID(), domain: 'roomchang.serviettelab.com' }] } })
     const password = randomUUID()
     const editor = { ...await cms.create({ collection: 'users', data: { email: 'card-editor@example.invalid', password,
       roles: ['editor'], tenants: [{ tenant: tenant.id }] } }), collection: 'users' as const }

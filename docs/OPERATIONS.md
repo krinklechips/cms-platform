@@ -85,15 +85,24 @@ Staff sessions remain two hours, with HttpOnly, SameSite=Lax and production
 Secure cookies. Browser writes to `/admin` and `/api` must originate from the
 same explicit CMS origin as their destination. Cookie-less, origin-less
 header-authenticated server integrations retain Payload's normal authorization.
-Anonymous GET reads are not routed through tenant pinning.
+Each CMS hostname keeps its own login cookie. Switching to a workspace without
+an active session on that hostname opens its sign-in screen. Anonymous GET reads
+are not routed through tenant pinning.
+
+The tenant hostname narrows staff access to that workspace, including when a
+super-admin opens a record directly. Tenant staff also need a current membership.
+The HQ hostname is the place to manage tenant records, billing, accounts and
+membership changes.
 
 `CMS_TRUSTED_ORIGINS` is an optional comma-separated list of exact HTTPS CMS
-origins. The default trusted origins are `https://serviettelab.com` and
-`https://roomchang.serviettelab.com`. Add a newly onboarded CMS hostname here
+origins. The defaults cover `https://serviettelab.com`,
+`https://roomchang.serviettelab.com` and `https://wearenoch.serviettelab.com`.
+Add a newly onboarded CMS hostname here
 before staff use it. Never add a wildcard, untrusted sibling, or public website
 domain just because it belongs to a tenant. Local HTTP exceptions are limited
-to explicitly configured loopback origins outside production. Forwarded host
-and protocol values must resolve to one of these explicit entries.
+to explicitly configured loopback origins outside production. CMS routes use
+the request's `Host` header for workspace selection. The host and forwarded
+protocol must form one of the configured origins for browser writes.
 
 `CMS_PUBLIC_URL` controls the canonical password-reset link origin; it defaults
 to `https://serviettelab.com`. Reset email links never trust request Host/Origin

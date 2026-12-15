@@ -14,7 +14,7 @@ export const PlatformBackLink: React.FC<ServerProps> = async ({ payload, user })
   if (!payload || !user?.roles?.includes('super-admin')) return null
 
   const headers = await nextHeaders().catch(() => null)
-  const host = headers?.get('x-forwarded-host') ?? headers?.get('host')
+  const host = headers?.get('host')
   if (!host) return null
   const current = await getTenantIdentityByHost(payload, host).catch(() => null)
   if (!current) return null

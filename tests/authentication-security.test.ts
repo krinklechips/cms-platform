@@ -27,11 +27,13 @@ test('actual CMS cookie authentication rejects sibling origins while preserving 
   } })
   Object.assign(process.env, { NODE_ENV: 'production' })
   try {
-    const tenant = await cms.db.create({ collection: 'tenants', data: { name: 'Authentication fixture', slug: 'authentication-fixture', enabledCollections: ['pages'] } })
+    const tenant = await cms.db.create({ collection: 'tenants', data: { name: 'Authentication fixture', slug: 'authentication-fixture', enabledCollections: ['pages'], domains: [{ id: randomUUID(), domain: 'roomchang.serviettelab.com' }] } })
     const password = 'isolated-auth-fixture-password-1234'
     const staff = await cms.create({ collection: 'users', data: { email: 'auth-owner@example.invalid', password, roles: ['super-admin'] } as never })
-    const invoke = async (pathname: string, init: RequestInit, throughProxy = true) => {
-      const request = new Request(`https://roomchang.serviettelab.com/api/${pathname}`, init)
+    const invoke = async (pathname: string, init: RequestInit, throughProxy = true, host = 'roomchang.serviettelab.com') => {
+      const headers = new Headers(init.headers)
+      headers.set('Host', host)
+      const request = new Request(`https://${host}/api/${pathname}`, { ...init, headers })
       if (throughProxy && proxyConfig.matcher.some(pattern => pattern.startsWith('/api'))) {
         const rejected = proxy(new NextRequest(request.clone()))
         if (rejected) return rejected
@@ -107,6 +109,73 @@ test('actual CMS cookie authentication rejects sibling origins while preserving 
           assert.equal((await read(pending, false)).title, pending === 'en' ? 'EN published original' : `${pending} published original`)
         }
       }
+    })
+    await t.test('tenant hosts scope signed-in staff to their active workspace, including super-admins', async () => {
+      const second = await cms.db.create({ collection: 'tenants', data: { name: 'Second workspace',
+        slug: 'second-workspace', enabledCollections: ['pages'], domains: [{ id: randomUUID(), domain: 'second.serviettelab.com' }] } })
+      const editor = await cms.create({ collection: 'users', data: { email: 'auth-editor@example.invalid',
+        password, roles: ['editor'], tenants: [{ tenant: tenant.id }] } as never })
+      const fixturePage = (owner: typeof tenant) => cms.create({ collection: 'pages', draft: true, user: staff as never,
+        data: { tenant: owner.id, title: owner.name, _status: 'draft' } as never })
+      const own = await fixturePage(tenant)
+      const other = await fixturePage(second)
+      const memberLogin = await invoke('users/login', { method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: 'https://roomchang.serviettelab.com' },
+        body: JSON.stringify({ email: editor.email, password }) })
+      assert.equal(memberLogin.status, 200)
+      const memberCookie = `${cms.config.cookiePrefix}-token=${(await memberLogin.json()).token}`
+      const ownId = own.id
+      const secondId = other.id
+      const read = (path: string, host: string, token = cookie) => invoke(path, { headers: { Cookie: token, 'Sec-Fetch-Site': 'same-origin' } }, true, host)
+      const tenantHost = 'roomchang.serviettelab.com'
+      const otherHost = 'second.serviettelab.com'
+      const platformHost = 'serviettelab.com'
+
+      const memberCreated = await invoke('pages?locale=en&draft=true', { method: 'POST',
+        headers: { ...ownHeaders, Cookie: memberCookie, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tenant: tenant.id, title: 'Editor draft', _status: 'draft' }) })
+      assert.equal(memberCreated.status, 201, await memberCreated.clone().text())
+      const { doc: memberDoc } = await memberCreated.json()
+      const openedOwn = await (await read(`pages/${memberDoc.id}?locale=en&draft=true`, tenantHost, memberCookie)).json()
+      const memberSaved = await invoke(`pages/${memberDoc.id}?locale=en&draft=true`, { method: 'PATCH',
+        headers: { ...ownHeaders, Cookie: memberCookie, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: 'Updated editor draft', _editorialRevision: openedOwn._editorialRevision }) })
+      assert.equal(memberSaved.status, 200, await memberSaved.clone().text())
+
+      for (const token of [cookie, memberCookie]) {
+        assert.equal((await read(`pages/${ownId}?draft=true`, tenantHost, token)).status, 200)
+        assert.equal((await read(`pages/${secondId}?draft=true`, tenantHost, token)).status, 404)
+        const response = await read('pages?draft=true', tenantHost, token)
+        assert.equal(response.status, 200)
+        const { docs } = await response.json()
+        assert.ok(docs.length)
+        assert.ok(docs.every((doc: { tenant: { id: number } }) => doc.tenant.id === tenant.id))
+      }
+      assert.equal((await read(`pages/${secondId}?draft=true`, otherHost)).status, 200)
+      assert.equal((await read(`pages/${ownId}?draft=true`, otherHost, memberCookie)).status, 404)
+      assert.equal((await read(`pages/${secondId}?draft=true`, platformHost)).status, 200)
+      assert.equal((await read(`pages/${ownId}?draft=true`, 'unassigned.serviettelab.com')).status, 403)
+
+      const rawVersions = await cms.findVersions({ collection: 'pages', where: { parent: { equals: secondId } } })
+      assert.ok(rawVersions.docs.length)
+      const versionID = rawVersions.docs[0].id
+      assert.equal((await read(`pages/versions/${versionID}`, tenantHost)).status, 403)
+      assert.equal((await read(`pages/versions/${versionID}`, platformHost)).status, 200)
+
+      const tenants = await read('tenants', tenantHost)
+      assert.equal(tenants.status, 200)
+      assert.deepEqual((await tenants.json()).docs.map((row: { id: number }) => row.id), [tenant.id])
+      assert.equal((await read(`users/${editor.id}`, tenantHost)).status, 404)
+      assert.equal((await read(`users/${editor.id}`, platformHost)).status, 200)
+      const opened = await (await read(`pages/${secondId}?locale=en&draft=true`, platformHost)).json()
+      const changed = await invoke(`pages/${secondId}?locale=en&draft=true`, { method: 'PATCH',
+        headers: { ...ownHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: 'Outside this workspace', _editorialRevision: opened._editorialRevision }) })
+      assert.ok([403, 404].includes(changed.status))
+      const assigned = await invoke('pages', { method: 'POST',
+        headers: { ...ownHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tenant: second.id, title: 'Outside this workspace' }) })
+      assert.equal(assigned.status, 403)
     })
     await t.test('header-authenticated server integrations keep working without browser cookies or Origin', async () => {
       const apiKey = randomBytes(32).toString('hex')

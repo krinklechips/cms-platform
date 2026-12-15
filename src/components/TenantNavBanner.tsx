@@ -35,7 +35,7 @@ export const TenantNavBanner: React.FC<ServerProps> = async ({ payload, user }) 
 
   try {
     const h = await nextHeaders()
-    const host = h.get('x-forwarded-host') ?? h.get('host')
+    const host = h.get('host')
     if (payload) {
       const hostTenant = await getTenantByHost(payload, host)
       if (hostTenant) {

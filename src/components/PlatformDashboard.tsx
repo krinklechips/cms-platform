@@ -2,6 +2,7 @@ import React from 'react'
 import Link from 'next/link'
 import { Gutter } from '@payloadcms/ui'
 import type { Payload, TypedUser } from 'payload'
+import { cmsPublicOrigin } from '@/lib/cms-browser-security'
 import { OpenTenantContent } from './OpenTenantContent'
 import { tenantRecordHref, TENANT_DETAILS_PATH, workspaceLinks } from '@/lib/workspace-links'
 import { ENOCH_CMS_ORIGIN, ENOCH_TENANT_SLUG } from '@/collections/EnochEditorial'
@@ -123,20 +124,17 @@ export const PlatformDashboard: React.FC<Props> = async ({ payload, user, hostTe
 
   let rows
   try {
-    const [allTenants, modules, invoices] = await Promise.all([
-      payload.find({ collection: 'tenants', limit: 100, depth: 0, overrideAccess: true }),
+    const [tenantResult, modules, invoices] = await Promise.all([
+      payload.find({ collection: 'tenants', where: { id: { equals: hostTenant.id } }, limit: 1, depth: 0, overrideAccess: true }),
       payload.find({ collection: 'modules', limit: 100, depth: 0, overrideAccess: true }),
-      payload.find({ collection: 'invoices', limit: 500, depth: 0, overrideAccess: true }),
+      payload.find({ collection: 'invoices', where: { tenant: { equals: hostTenant.id } }, limit: 500, depth: 0, overrideAccess: true }),
     ])
-
-    // Tenant-domain visit → cockpit shows ONLY that tenant.
-    const tenants = allTenants.docs.filter(t => String(t.id) === String(hostTenant.id))
 
     const modById = new Map(
       modules.docs.map((m) => [String(m.id), m as { name?: string; defaultMonthlyPrice?: number }]),
     )
 
-    rows = tenants.map((t) => {
+    rows = tenantResult.docs.filter(t => String(t.id) === String(hostTenant.id)).map((t) => {
       const tenant = t as {
         id: number | string
         name: string
@@ -186,6 +184,7 @@ export const PlatformDashboard: React.FC<Props> = async ({ payload, user, hostTe
     )
   }
 
+  const platformAdmin = `${cmsPublicOrigin()}${payload.config.routes.admin}`
   const totalMRR = rows.reduce((sum, r) => sum + r.mrr, 0)
   const anyPrices = totalMRR > 0
 
@@ -195,7 +194,7 @@ export const PlatformDashboard: React.FC<Props> = async ({ payload, user, hostTe
         <h2 style={S.h2}>{hostTenant.name} — workspace</h2>
         <p style={S.sub}>
           tenant workspace (this domain) · full platform view at{' '}
-          <a href="https://serviettelab.com/admin" style={S.link}>serviettelab.com/admin</a>
+          <a href={platformAdmin} style={S.link}>Serviette Labs dashboard</a>
         </p>
         <table style={S.table}>
           <thead>
@@ -212,9 +211,9 @@ export const PlatformDashboard: React.FC<Props> = async ({ payload, user, hostTe
             {rows.map((r) => (
               <tr key={String(r.id)}>
                 <td style={S.td}>
-                  <Link href={`/admin/collections/tenants/${r.id}`} prefetch={false} style={S.link}>
+                  <a href={`${platformAdmin}/collections/tenants/${r.id}`} style={S.link}>
                     <strong>{r.name}</strong>
-                  </Link>
+                  </a>
                   <div style={{ color: 'var(--theme-elevation-450)', fontSize: 11 }}>{r.slug}</div>
                 </td>
                 <td style={S.td}>{r.domains.length ? r.domains.join(', ') : '—'}</td>
@@ -243,10 +242,10 @@ export const PlatformDashboard: React.FC<Props> = async ({ payload, user, hostTe
           </tbody>
         </table>
         <div style={S.totals}>
-          Manage: <Link href="/admin/collections/tenants" prefetch={false} style={S.link}>Tenants</Link> ·{' '}
-          <Link href="/admin/collections/modules" prefetch={false} style={S.link}>Modules</Link> ·{' '}
-          <Link href="/admin/collections/invoices" prefetch={false} style={S.link}>Invoices</Link> ·{' '}
-          <Link href="/admin/collections/users" prefetch={false} style={S.link}>Users</Link>
+          Manage: <a href={`${platformAdmin}/collections/tenants`} style={S.link}>Tenants</a> ·{' '}
+          <a href={`${platformAdmin}/collections/modules`} style={S.link}>Modules</a> ·{' '}
+          <a href={`${platformAdmin}/collections/invoices`} style={S.link}>Invoices</a> ·{' '}
+          <a href={`${platformAdmin}/collections/users`} style={S.link}>Users</a>
         </div>
       </div>
     </Gutter>
