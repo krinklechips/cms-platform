@@ -106,6 +106,16 @@ export const Doctors: CollectionConfig = {
       admin: { position: 'sidebar' },
     },
     {
+      name: 'showInPreferredDoctorList',
+      label: 'Show in Preferred Doctor list',
+      type: 'checkbox',
+      defaultValue: true,
+      admin: {
+        position: 'sidebar',
+        description: 'Include this doctor in the contact form picker for all languages.',
+      },
+    },
+    {
       name: 'published',
       type: 'checkbox',
       defaultValue: true,
