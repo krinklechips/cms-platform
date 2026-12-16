@@ -25,7 +25,7 @@ test('native Roomchang production releases freeze reviewed preview content and i
   try {
     assert.ok(cms.config.endpoints.some(endpoint => endpoint.path === '/production-content/:collection'), 'Production content endpoint must be registered')
     const fixtureModule = await cms.create({ collection: 'modules', data: { name: 'Fixture', key: 'production-fixture', defaultMonthlyPrice: 0,
-      contentCollections: ['services', 'pages', 'homepage'] } as never })
+      contentCollections: ['services', 'pages', 'homepage', 'doctors'] } as never })
     const tenants = []
     for (const slug of ['roomchang', 'foreign']) tenants.push(await cms.create({ collection: 'tenants', data: { name: slug, slug,
       domains: [{ domain: `${slug}.serviettelab.com` }], subscriptions: [{ module: fixtureModule.id, active: true }] } }))
@@ -58,6 +58,42 @@ test('native Roomchang production releases freeze reviewed preview content and i
       assert.equal(response.status, 200, await response.clone().text())
       return response.json()
     }
+    await t.test('promoting doctor picker visibility updates all live languages and keeps each published profile', async () => {
+      const doctor = await cms.create({ collection: 'doctors', locale: 'en', user: editor, overrideAccess: false,
+        data: { tenant: tenant.id, name: 'English doctor', _status: 'published' } })
+      const locales = ['en', 'kh', 'cn'] as const
+      const update = async (locale: typeof locales[number], data: { name?: string; showInPreferredDoctorList?: boolean }) => {
+        const opened = await cms.findByID({ collection: 'doctors', id: doctor.id, locale, draft: true,
+          user: editor, overrideAccess: false })
+        return cms.update({ collection: 'doctors', id: doctor.id, locale, publishSpecificLocale: locale,
+          user: editor, overrideAccess: false, data: { ...data, _status: 'published', _editorialRevision: opened._editorialRevision } })
+      }
+      const promote = async (locale: typeof locales[number]) => {
+        const route = `production-publishing/doctors/${doctor.id}?locale=${locale}`
+        const { previewRevision } = await (await invoke(route, { headers: cookieHeaders })).json()
+        const response = await invoke(route, { method: 'POST', headers: cookieHeaders,
+          body: JSON.stringify({ action: 'publish', expectedRevision: previewRevision }) })
+        assert.equal(response.status, 200, await response.clone().text())
+      }
+      const released = async (locale: typeof locales[number]) => {
+        const response = await invoke(`production-content/doctors?locale=${locale}&fallback-locale=none`)
+        assert.equal(response.status, 200)
+        return (await response.json()).docs[0]
+      }
+      for (const locale of ['kh', 'cn'] as const) await update(locale, { name: `${locale} doctor` })
+      for (const locale of locales) await promote(locale)
+      const before = await Promise.all(locales.map(released))
+      assert.ok(before.every(profile => profile?.showInPreferredDoctorList === true))
+      await update('en', { showInPreferredDoctorList: false })
+      await promote('en')
+      for (const [index, locale] of locales.entries()) {
+        const profile = await released(locale)
+        assert.equal(profile?.id, doctor.id)
+        assert.equal(profile.name, before[index].name)
+        assert.equal(profile.showInPreferredDoctorList, false)
+        assert.equal(profile._status, 'published')
+      }
+    })
     await t.test('a Roomchang editor can draft, publish to sandbox and promote Khmer Facilities copy using their browser session', async () => {
       const doc = await cms.create({ collection: 'website-text', user: editor, overrideAccess: false, locale: 'en',
         data: { tenant: tenant.id, page: 'facilities', copy: { 'facilities.hero.title': 'Fixture Facilities' }, _status: 'published' } })

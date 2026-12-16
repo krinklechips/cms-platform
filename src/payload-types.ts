@@ -2543,6 +2543,10 @@ export interface Doctor {
    */
   photoUrl?: string | null;
   order?: number | null;
+  /**
+   * Include this doctor in the contact form picker for all languages.
+   */
+  showInPreferredDoctorList?: boolean | null;
   published?: boolean | null;
   _editorialRevision?: string | null;
   updatedAt: string;
@@ -6044,6 +6048,7 @@ export interface DoctorsSelect<T extends boolean = true> {
   initials?: T;
   photoUrl?: T;
   order?: T;
+  showInPreferredDoctorList?: T;
   published?: T;
   _editorialRevision?: T;
   updatedAt?: T;
