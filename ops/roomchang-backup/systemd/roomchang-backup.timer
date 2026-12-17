@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily encrypted Roomchang database backups at 03:00 Phnom Penh
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 Asia/Phnom_Penh
+Persistent=true
+AccuracySec=1min
+Unit=roomchang-backup.service
+
+[Install]
+WantedBy=timers.target

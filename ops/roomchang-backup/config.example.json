@@ -1,0 +1,33 @@
+{
+  "backup_dir": "/var/lib/roomchang-backup/bundles",
+  "age_recipient": "age1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq",
+  "retain_bundles": 30,
+  "timeout_seconds": 3600,
+  "binaries": {
+    "pg_dump": "/usr/lib/postgresql/17/bin/pg_dump",
+    "psql": "/usr/lib/postgresql/17/bin/psql",
+    "age": "/usr/bin/age"
+  },
+  "sources": [
+    {
+      "name": "cms",
+      "expected_project_ref": "aaaaaaaaaaaaaaaaaaaa",
+      "host": "db.aaaaaaaaaaaaaaaaaaaa.supabase.co",
+      "port": 5432,
+      "database": "postgres",
+      "user": "roomchang_backup",
+      "password_file": "/etc/roomchang-backup/cms.password",
+      "ca_file": "/etc/roomchang-backup/cms-ca.crt"
+    },
+    {
+      "name": "website",
+      "expected_project_ref": "bbbbbbbbbbbbbbbbbbbb",
+      "host": "db.bbbbbbbbbbbbbbbbbbbb.supabase.co",
+      "port": 5432,
+      "database": "postgres",
+      "user": "roomchang_backup",
+      "password_file": "/etc/roomchang-backup/website.password",
+      "ca_file": "/etc/roomchang-backup/website-ca.crt"
+    }
+  ]
+}
