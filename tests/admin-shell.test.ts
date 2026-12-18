@@ -161,7 +161,7 @@ test('HQ reads only tenant identities and makes the appropriate workspace the ma
   assert.ok(internalLinks(tree).every(link => link.type !== 'a' && link.props.prefetch === false))
 })
 
-test('HQ workspace cards stay readable, separated and keyboard accessible in narrow content areas', { timeout: 90000 }, async t => {
+test('HQ workspaces share the native collection presentation and stay keyboard accessible in narrow content areas', { timeout: 90000 }, async t => {
   const { chromiumExecutable, closeTypographyBrowser, typographyPage } = await import('./fixtures/typography-browser')
   if (!chromiumExecutable) { t.skip('Chromium required for workspace layout'); return }
   const { adminHeaderCSS } = await import('./fixtures/admin-header')
@@ -180,11 +180,11 @@ test('HQ workspace cards stay readable, separated and keyboard accessible in nar
     assert.ok(markup.includes(longHost))
     for (const [viewportWidth, contentWidth] of [[1440, 1180], [1440, 800], [1440, 650], [1440, 560], [320, 288]]) {
       for (const dark of [false, true]) {
-        const html = `<html lang="en" data-theme="${dark ? 'dark' : 'light'}"><head><meta charset="utf-8"></head><body><div id="fixture" style="max-width:${contentWidth}px;margin-inline:auto">${markup}</div></body></html>`
+        const html = `<html lang="en" data-theme="${dark ? 'dark' : 'light'}"><head><meta charset="utf-8"></head><body><div id="fixture" style="max-width:${contentWidth}px;margin-inline:auto">${markup}</div><div id="native" class="collection-list" style="position:absolute;visibility:hidden;inline-size:100px"><div class="list-header"><h1 class="list-header__title">Customer sites</h1></div><div class="table"><table><tbody><tr><td>First</td></tr><tr><td>Second</td></tr></tbody></table></div><a href="/admin" class="btn btn--style-primary btn--size-medium">Open workspace</a><a href="/admin" class="btn btn--style-subtle btn--size-medium">Tenant details</a></div></body></html>`
         const page = await typographyPage(html, adminHeaderCSS, viewportWidth)
         try {
           const result = await page.evaluate<{
-            width: number; rowCount: number; contained: boolean; separated: boolean; legible: boolean; focusVisible: boolean; wideActionsAligned: boolean; stackedActions: boolean;
+            rowCount: number; contained: boolean; fullWidth: boolean; nativeHeading: boolean; nativeRows: boolean; nativeActions: boolean; legible: boolean; focusVisible: boolean; wideActionsAligned: boolean; stackedActions: boolean;
           }>(`(() => {
             const directory = document.querySelector('.cms-hq-directory');
             const rows = [...directory.querySelectorAll('.cms-hq-directory__row')];
@@ -193,10 +193,29 @@ test('HQ workspace cards stay readable, separated and keyboard accessible in nar
             const rect = element => element.getBoundingClientRect();
             const within = (element, container) => rect(element).left >= rect(container).left - 1 && rect(element).right <= rect(container).right + 1;
             const noOverflow = element => element.scrollWidth <= element.clientWidth + 1;
-            const separated = rows.every((row, index) => {
-              const style = getComputedStyle(row);
-              const gap = index ? rect(row).top - rect(rows[index - 1]).bottom : 0;
-              return ['borderTopWidth', 'borderBottomWidth', 'borderLeftWidth', 'borderRightWidth'].every(side => parseFloat(style[side]) >= 1) && (index === 0 || gap >= 10);
+            const nativeRows = [...document.querySelectorAll('#native tbody tr')];
+            const nativeHeadingStyle = getComputedStyle(document.querySelector('#native h1'));
+            const heading = getComputedStyle(directory.querySelector('h1'));
+            const headingRect = rect(directory.querySelector('h1'));
+            const fixtureRect = rect(document.querySelector('#fixture'));
+            const nativeHeading = ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight'].every(key => heading[key] === nativeHeadingStyle[key])
+              && Math.abs(headingRect.left - fixtureRect.left) <= 1 && Math.abs(headingRect.top - fixtureRect.top) <= 8;
+            const nativeRowsMatch = String(getComputedStyle(nativeRows[0]).backgroundColor) !== String(getComputedStyle(nativeRows[1]).backgroundColor)
+              && rows.every((row, index) => {
+                const style = getComputedStyle(row);
+                const gap = index ? rect(row).top - rect(rows[index - 1]).bottom : 0;
+                const expected = getComputedStyle(nativeRows[index % 2]);
+                const plainEven = index % 2 === 1 && style.backgroundColor === getComputedStyle(document.documentElement).backgroundColor;
+                return (style.backgroundColor === expected.backgroundColor || plainEven)
+                  && (index % 2 === 1 || style.borderRadius === expected.borderRadius)
+                  && ['borderTopWidth', 'borderBottomWidth', 'borderLeftWidth', 'borderRightWidth'].every(side => parseFloat(style[side]) === 0)
+                  && (index === 0 || (gap >= 0 && gap <= 4));
+              });
+            const actionDifferences = buttons.flatMap(button => {
+              const primary = button.getAttribute('aria-label')?.startsWith('Open workspace for');
+              const expected = getComputedStyle(document.querySelector('#native ' + (primary ? '.btn--style-primary' : '.btn--style-subtle')));
+              const style = getComputedStyle(button);
+              return ['fontFamily', 'fontSize', 'borderRadius', 'backgroundColor', 'color'].filter(key => style[key] !== expected[key]).map(key => ({ button: button.textContent, key, actual: style[key], expected: expected[key] }));
             });
             const focusVisible = buttons.every(button => {
               const originalShadow = getComputedStyle(button).boxShadow;
@@ -205,14 +224,15 @@ test('HQ workspace cards stay readable, separated and keyboard accessible in nar
               return document.activeElement === button && button.matches(':focus-visible') && ((style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0) || (style.boxShadow !== 'none' && style.boxShadow !== originalShadow));
             });
             const openButtons = buttons.filter(button => button.getAttribute('aria-label')?.startsWith('Open workspace for'));
+            const detailButtons = buttons.filter(button => button.getAttribute('aria-label')?.startsWith('Details for'));
             const contained = within(directory, document.querySelector('#fixture')) && noOverflow(directory)
               && rows.every(row => within(row, directory) && noOverflow(row))
               && actions.every(group => within(group, group.closest('.cms-hq-directory__row')) && noOverflow(group)
                 && [...group.querySelectorAll('a')].every(button => within(button, group)))
               && document.documentElement.scrollWidth <= innerWidth + 1;
-            const legible = rows.every(row => parseFloat(getComputedStyle(row.querySelector('h2')).fontSize) >= 18
-              && parseFloat(getComputedStyle(row.querySelector('.cms-hq-directory__identity p')).fontSize) >= 14)
-              && buttons.every(button => parseFloat(getComputedStyle(button).fontSize) >= 14 && rect(button).height >= 44);
+            const legible = rows.every(row => parseFloat(getComputedStyle(row.querySelector('h2')).fontSize) >= 14
+              && parseFloat(getComputedStyle(row.querySelector('.cms-hq-directory__identity p')).fontSize) >= 12)
+              && buttons.every(button => parseFloat(getComputedStyle(button).fontSize) >= 12 && rect(button).height >= 44);
             const stackedActions = actions.every(group => {
               const identity = group.closest('.cms-hq-directory__row').querySelector('.cms-hq-directory__identity');
               return rect(group).top >= rect(identity).bottom;
@@ -222,18 +242,22 @@ test('HQ workspace cards stay readable, separated and keyboard accessible in nar
               return Math.abs(rect(details).top - rect(open).top) <= 1;
             });
             return {
-              width: rect(directory).width, rowCount: rows.length, separated, focusVisible, contained, legible, stackedActions,
-              wideActionsAligned: alignedPairs && Math.abs(rect(openButtons[0]).right - rect(openButtons[1]).right) <= 1,
+              rowCount: rows.length, nativeHeading, nativeRows: nativeRowsMatch, nativeActions: actionDifferences.length === 0, actionDifferences, focusVisible, contained, legible, stackedActions,
+              fullWidth: Math.abs(rect(directory).width - rect(document.querySelector('#fixture')).width) <= 1,
+              wideActionsAligned: alignedPairs && Math.abs(rect(openButtons[0]).right - rect(openButtons[1]).right) <= 1
+                && detailButtons.every(button => Math.abs(rect(button).left - rect(detailButtons[0]).left) <= 1),
             };
           })()`)
           const context = `${viewportWidth}px viewport, ${contentWidth}px content, ${dark ? 'dark' : 'light'}`
           t.diagnostic(JSON.stringify({ context, ...result }))
           assert.equal(result.rowCount, 3, context)
           assert.equal(result.contained, true, context)
-          assert.equal(result.separated, true, context)
+          assert.equal(result.nativeHeading, true, context)
+          assert.equal(result.nativeRows, true, context)
+          assert.equal(result.nativeActions, true, context)
           assert.equal(result.legible, true, context)
           assert.equal(result.focusVisible, true, context)
-          assert.ok(result.width <= 961, context)
+          assert.equal(result.fullWidth, true, context)
           if (contentWidth === 1180) assert.equal(result.wideActionsAligned, true, context)
           if (contentWidth <= 560) assert.equal(result.stackedActions, true, context)
         } finally { await page.close() }
@@ -244,6 +268,52 @@ test('HQ workspace cards stay readable, separated and keyboard accessible in nar
     else process.env.CMS_TRUSTED_ORIGINS = previous
     await closeTypographyBrowser()
   }
+})
+
+test('HQ Customer Sites logos fit without cropping or a long filename inflating the cell', { timeout: 90000 }, async t => {
+  const { chromiumExecutable, closeTypographyBrowser, typographyPage } = await import('./fixtures/typography-browser')
+  if (!chromiumExecutable) { t.skip('Chromium required for logo cell layout'); return }
+  const { adminHeaderCSS } = await import('./fixtures/admin-header')
+  const filename = 'fb71808f-eb45-4b88-ade3-a337f8b7d80e-meanpack-logo-official.webp'
+  // Match the shipped upload relationship cell, including the native thumbnail and full filename.
+  const collection = (slug: string) => `<div class="collection-list collection-list--${slug}"><div class="table"><table><tbody><tr><td class="cell-logo"><div class="file"><div class="file__thumbnail thumbnail thumbnail--size-small"><img alt="Logo" width="128" height="32"></div><span class="file__filename">${filename}</span></div></td></tr></tbody></table></div></div>`
+  try {
+    for (const hq of [true, false]) {
+      const html = `<html lang="en" data-theme="light" dir="ltr"><head><meta charset="utf-8"></head><body>${hq ? '<nav class="cms-hq-nav"></nav>' : ''}${collection('tenants')}${collection('other')}</body></html>`
+      const page = await typographyPage(html, adminHeaderCSS, 1024)
+      try {
+        const result = await page.evaluate<{
+          tenants: { width: number; height: number; objectFit: string; ellipsis: boolean; cappedWidth: boolean; fullFilename: string };
+          other: { objectFit: string; ellipsis: boolean };
+        }>(`(() => {
+          const logo = slug => {
+            const file = document.querySelector('.collection-list--' + slug + ' .file');
+            const thumbnail = file.querySelector('.file__thumbnail');
+            const filename = file.querySelector('.file__filename');
+            const bounds = thumbnail.getBoundingClientRect();
+            const style = getComputedStyle(filename);
+            return {
+              width: bounds.width, height: bounds.height, objectFit: getComputedStyle(thumbnail.querySelector('img')).objectFit,
+              ellipsis: style.overflowX === 'hidden' && style.textOverflow === 'ellipsis' && filename.scrollWidth > filename.clientWidth,
+              cappedWidth: filename.clientWidth <= parseFloat(getComputedStyle(document.documentElement).fontSize) * 12 + 1,
+              fullFilename: filename.textContent,
+            };
+          };
+          return { tenants: logo('tenants'), other: logo('other') };
+        })()`)
+        assert.equal(result.tenants.fullFilename, filename)
+        assert.equal(result.tenants.objectFit, hq ? 'contain' : 'cover')
+        assert.equal(result.tenants.ellipsis, hq)
+        if (hq) {
+          assert.equal(result.tenants.cappedWidth, true)
+          assert.ok(Math.abs(result.tenants.width - 36) <= 1)
+          assert.ok(Math.abs(result.tenants.height - 36) <= 1)
+        }
+        assert.equal(result.other.objectFit, 'cover')
+        assert.equal(result.other.ellipsis, false)
+      } finally { await page.close() }
+    }
+  } finally { await closeTypographyBrowser() }
 })
 
 test('a scoped tenant workspace preserves its existing summary without showing other tenants', async () => {
@@ -308,22 +378,52 @@ test('tenant details use saved subscriptions and count only the selected tenantâ
   assert.match(markup, /href="\/admin\/collections\/invoices\?where%5Btenant%5D%5Bequals%5D=1"/)
 })
 
-test('platform navigation preserves destinations and never prefetches logout', async () => {
+test('platform navigation preserves destinations, highlights the current section and never prefetches logout', async () => {
+  type HQNavigationProps = { links: [string, string][] }
+  const hqNavigation: { HQNavigation?: (props: HQNavigationProps) => React.ReactNode } = {}
+  let pathname = '/admin'
+  loadSource('../src/components/HQNavigation.tsx', hqNavigation, {
+    'next/navigation': { usePathname: () => pathname },
+  })
   const navigation: { PlatformNav?: (props: { user: { roles: string[] }; req: { headers: Headers } }) => Promise<React.ReactNode> } = {}
   loadSource('../src/components/PlatformNav.tsx', navigation, {
     '@payloadcms/next/rsc': {}, '@payloadcms/ui/shared': {}, '@payloadcms/translations': {},
     '@/lib/get-tenant-by-host': { normalizeHost: (host: string) => host },
     './TenantNavigation': {}, './TenantNavBanner': {}, './PlatformBackLink': {}, '@/lib/stat-pages': {},
+    './HQNavigation': hqNavigation,
   })
   assert.ok(navigation.PlatformNav)
-  const links = internalLinks(await navigation.PlatformNav({ user: superAdmin, req: { headers: new Headers({ host: 'serviettelab.com' }) } }))
+  assert.ok(hqNavigation.HQNavigation)
+  const sidebar = await navigation.PlatformNav({ user: superAdmin, req: { headers: new Headers({ host: 'serviettelab.com' }) } })
+  assert.ok(React.isValidElement<HQNavigationProps>(sidebar))
+  assert.equal(sidebar.type, hqNavigation.HQNavigation)
+  const renderLinks = () => internalLinks(hqNavigation.HQNavigation!(sidebar.props)) as React.ReactElement<LinkProps & React.AriaAttributes>[]
+  const links = renderLinks()
   assert.deepEqual(links.map(link => link.props.href), [
     '/admin', '/admin/collections/tenants', '/admin/collections/modules', '/admin/collections/enoch-pages', '/admin/collections/seo-keyword-plans',
     '/admin/collections/invoices', '/admin/collections/users', '/admin/logout',
   ])
+  assert.equal(links.find(link => link.props.href === '/admin/collections/tenants')?.props.children, 'Customer Sites')
   for (const link of links) {
     assert.notEqual(link.type, 'a')
     assert.equal(link.props.prefetch, false)
+  }
+  for (const [route, activeHref] of [
+    ['/admin', '/admin'],
+    ['/admin/', '/admin'],
+    ['/admin/collections/tenants', '/admin/collections/tenants'],
+    ['/admin/collections/tenants/1/details', '/admin/collections/tenants'],
+    ['/admin/collections/modules/1', '/admin/collections/modules'],
+    ['/admin/collections/enoch-pages/1', '/admin/collections/enoch-pages'],
+    ['/admin/collections/seo-keyword-plans/1', '/admin/collections/seo-keyword-plans'],
+    ['/admin/collections/invoices', '/admin/collections/invoices'],
+    ['/admin/collections/users/1', '/admin/collections/users'],
+    ['/admin/collections/tenants-archived', null],
+    ['/admin/account', null],
+    ['/admin/logout', null],
+  ] as const) {
+    pathname = route
+    assert.deepEqual(renderLinks().filter(link => link.props['aria-current'] === 'page').map(link => link.props.href), activeHref ? [activeHref] : [], route)
   }
 })
 

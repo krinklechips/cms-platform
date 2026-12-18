@@ -91,13 +91,13 @@ async function renderWorkspaceDirectory(payload: Payload, user: TypedUser) {
                     <div className="cms-hq-directory__actions">
                       {workspace ? (
                         <>
-                          <Link href={details} prefetch={false} aria-label={`Details for ${tenant.name}`}>Tenant details</Link>
-                          <a className="cms-hq-directory__open" href={workspace.href} aria-label={`Open workspace for ${tenant.name}`}>
+                          <Link className="btn btn--style-subtle btn--size-medium" href={details} prefetch={false} aria-label={`Details for ${tenant.name}`}>Tenant details</Link>
+                          <a className="btn btn--style-primary btn--size-medium" href={workspace.href} aria-label={`Open workspace for ${tenant.name}`}>
                             Open workspace
                           </a>
                         </>
                       ) : (
-                        <Link className="cms-hq-directory__open" href={details} prefetch={false} aria-label={`Details for ${tenant.name}`}>
+                        <Link className="btn btn--style-subtle btn--size-medium" href={details} prefetch={false} aria-label={`Details for ${tenant.name}`}>
                           Tenant details
                         </Link>
                       )}
