@@ -2,7 +2,6 @@ import { cmsRequestHost, isPlatformHost } from '@/lib/cms-browser-security'
 import { ENOCH_PAGES_SLUG, ENOCH_TENANT_SLUG } from '@/collections/EnochEditorial'
 import { readMeanpackWebsite } from '@/lib/meanpack-workspace-access'
 import React from 'react'
-import Link from 'next/link'
 import { DefaultNav } from '@payloadcms/next/rsc'
 import { EntityType, groupNavItems } from '@payloadcms/ui/shared'
 import { getTranslation } from '@payloadcms/translations'
@@ -16,6 +15,7 @@ import { dentalCollections, getDentalWorkspace } from '@/lib/dental-workspaces'
 import { isCollectionEntitled } from '@/lib/content-collections'
 import { getMeanpackWorkspace, hasWorkspaceMembership, meanpackNavigation } from '@/lib/meanpack-workspace'
 import { readWorkspaceSeoPlan, SEO_KEYWORD_PLANS } from '@/lib/seo-keyword-plans'
+import { HQNavigation } from './HQNavigation'
 
 /**
  * Custom admin Nav — three cases:
@@ -51,7 +51,7 @@ const PLATFORM_COLLECTIONS = new Set(['tenants', 'modules', 'invoices', 'users']
 
 const LINKS: [string, string][] = [
   ['Dashboard', '/admin'],
-  ['Tenants', '/admin/collections/tenants'],
+  ['Customer Sites', '/admin/collections/tenants'],
   ['Modules', '/admin/collections/modules'],
   ['ENOCH website', `/admin/collections/${ENOCH_PAGES_SLUG}`],
   ['SEO keywords', `/admin/collections/${SEO_KEYWORD_PLANS}`],
@@ -157,14 +157,5 @@ export const PlatformNav: React.FC<NavServerProps> = async (props) => {
     return tenantNav(props.visibleEntities?.collections ?? [], tenant)
   }
 
-  return (
-    <nav className="cms-hq-nav" aria-label="Platform navigation">
-      <ul>
-        {LINKS.map(([label, href]) => (
-          <li key={href}><Link href={href} prefetch={false}>{label}</Link></li>
-        ))}
-      </ul>
-      <Link className="cms-hq-nav__logout" href="/admin/logout" prefetch={false}>Log out</Link>
-    </nav>
-  )
+  return <HQNavigation links={LINKS} />
 }
