@@ -97,8 +97,8 @@ async function renderWorkspaceDirectory(payload: Payload, user: TypedUser) {
                           </a>
                         </>
                       ) : (
-                        <Link className="cms-hq-directory__open" href={details} prefetch={false} aria-label={`Open workspace for ${tenant.name}`}>
-                          Open workspace
+                        <Link className="cms-hq-directory__open" href={details} prefetch={false} aria-label={`Details for ${tenant.name}`}>
+                          Tenant details
                         </Link>
                       )}
                     </div>
@@ -106,14 +106,14 @@ async function renderWorkspaceDirectory(payload: Payload, user: TypedUser) {
                 )
               })}
             </ul>
-          ) : <p>No tenant workspaces yet.</p>}
+          ) : <p className="cms-hq-directory__state">No tenant workspaces yet.</p>}
         </main>
       </Gutter>
     )
   } catch {
     return <Gutter><main className="cms-hq-directory">
-      <h1>Workspaces</h1>
-      <p role="alert">Workspaces are unavailable. Refresh the page to try again.</p>
+      <header className="cms-hq-directory__header"><h1>Workspaces</h1></header>
+      <p className="cms-hq-directory__state" role="alert">Workspaces are unavailable. Refresh the page to try again.</p>
     </main></Gutter>
   }
 }

@@ -157,8 +157,93 @@ test('HQ reads only tenant identities and makes the appropriate workspace the ma
   assert.match(html, /href="https:\/\/roomchang\.serviettelab\.com\/workspace-sign-in" aria-label="Open workspace for Roomchang"/)
   assert.doesNotMatch(html, /href="https:\/\/roomchang\.com\/admin"|Invoices|Monthly subscription|1 \/ 1 \/ 1/)
   assert.match(html, /href="\/admin\/collections\/tenants\/1\/details"/)
-  assert.match(html, /aria-label="Open workspace for Other workspace" href="\/admin\/collections\/tenants\/2\/details"/)
+  assert.match(html, /aria-label="Details for Other workspace" href="\/admin\/collections\/tenants\/2\/details"/)
   assert.ok(internalLinks(tree).every(link => link.type !== 'a' && link.props.prefetch === false))
+})
+
+test('HQ workspace cards stay readable, separated and keyboard accessible in narrow content areas', { timeout: 90000 }, async t => {
+  const { chromiumExecutable, closeTypographyBrowser, typographyPage } = await import('./fixtures/typography-browser')
+  if (!chromiumExecutable) { t.skip('Chromium required for workspace layout'); return }
+  const { adminHeaderCSS } = await import('./fixtures/admin-header')
+  const longHost = 'clinic-with-a-long-name-and-several-specialist-departments.serviettelab.com'
+  const previous = process.env.CMS_TRUSTED_ORIGINS
+  process.env.CMS_TRUSTED_ORIGINS = [previous, `https://${longHost}`].filter(Boolean).join(',')
+  try {
+    const tenants = [
+      { id: 1, name: 'Roomchang', domains: [{ domain: 'roomchang.serviettelab.com' }] },
+      { id: 2, name: 'International Dental Hospital and Specialist Referral Centre', domains: [{ domain: longHost }] },
+      { id: 3, name: 'Other workspace', domains: [] },
+    ]
+    const markup = renderToStaticMarkup(await PlatformDashboard({
+      payload: { ...payload, find: async () => ({ docs: tenants }) }, user: superAdmin,
+    }))
+    assert.ok(markup.includes(longHost))
+    for (const [viewportWidth, contentWidth] of [[1440, 1180], [1440, 800], [1440, 650], [1440, 560], [320, 288]]) {
+      for (const dark of [false, true]) {
+        const html = `<html lang="en" data-theme="${dark ? 'dark' : 'light'}"><head><meta charset="utf-8"></head><body><div id="fixture" style="max-width:${contentWidth}px;margin-inline:auto">${markup}</div></body></html>`
+        const page = await typographyPage(html, adminHeaderCSS, viewportWidth)
+        try {
+          const result = await page.evaluate<{
+            width: number; rowCount: number; contained: boolean; separated: boolean; legible: boolean; focusVisible: boolean; wideActionsAligned: boolean; stackedActions: boolean;
+          }>(`(() => {
+            const directory = document.querySelector('.cms-hq-directory');
+            const rows = [...directory.querySelectorAll('.cms-hq-directory__row')];
+            const actions = [...directory.querySelectorAll('.cms-hq-directory__actions')];
+            const buttons = actions.flatMap(group => [...group.querySelectorAll('a')]);
+            const rect = element => element.getBoundingClientRect();
+            const within = (element, container) => rect(element).left >= rect(container).left - 1 && rect(element).right <= rect(container).right + 1;
+            const noOverflow = element => element.scrollWidth <= element.clientWidth + 1;
+            const separated = rows.every((row, index) => {
+              const style = getComputedStyle(row);
+              const gap = index ? rect(row).top - rect(rows[index - 1]).bottom : 0;
+              return ['borderTopWidth', 'borderBottomWidth', 'borderLeftWidth', 'borderRightWidth'].every(side => parseFloat(style[side]) >= 1) && (index === 0 || gap >= 10);
+            });
+            const focusVisible = buttons.every(button => {
+              const originalShadow = getComputedStyle(button).boxShadow;
+              button.focus();
+              const style = getComputedStyle(button);
+              return document.activeElement === button && button.matches(':focus-visible') && ((style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0) || (style.boxShadow !== 'none' && style.boxShadow !== originalShadow));
+            });
+            const openButtons = buttons.filter(button => button.getAttribute('aria-label')?.startsWith('Open workspace for'));
+            const contained = within(directory, document.querySelector('#fixture')) && noOverflow(directory)
+              && rows.every(row => within(row, directory) && noOverflow(row))
+              && actions.every(group => within(group, group.closest('.cms-hq-directory__row')) && noOverflow(group)
+                && [...group.querySelectorAll('a')].every(button => within(button, group)))
+              && document.documentElement.scrollWidth <= innerWidth + 1;
+            const legible = rows.every(row => parseFloat(getComputedStyle(row.querySelector('h2')).fontSize) >= 18
+              && parseFloat(getComputedStyle(row.querySelector('.cms-hq-directory__identity p')).fontSize) >= 14)
+              && buttons.every(button => parseFloat(getComputedStyle(button).fontSize) >= 14 && rect(button).height >= 44);
+            const stackedActions = actions.every(group => {
+              const identity = group.closest('.cms-hq-directory__row').querySelector('.cms-hq-directory__identity');
+              return rect(group).top >= rect(identity).bottom;
+            });
+            const alignedPairs = actions.filter(group => group.querySelectorAll('a').length === 2).every(group => {
+              const [details, open] = group.querySelectorAll('a');
+              return Math.abs(rect(details).top - rect(open).top) <= 1;
+            });
+            return {
+              width: rect(directory).width, rowCount: rows.length, separated, focusVisible, contained, legible, stackedActions,
+              wideActionsAligned: alignedPairs && Math.abs(rect(openButtons[0]).right - rect(openButtons[1]).right) <= 1,
+            };
+          })()`)
+          const context = `${viewportWidth}px viewport, ${contentWidth}px content, ${dark ? 'dark' : 'light'}`
+          t.diagnostic(JSON.stringify({ context, ...result }))
+          assert.equal(result.rowCount, 3, context)
+          assert.equal(result.contained, true, context)
+          assert.equal(result.separated, true, context)
+          assert.equal(result.legible, true, context)
+          assert.equal(result.focusVisible, true, context)
+          assert.ok(result.width <= 961, context)
+          if (contentWidth === 1180) assert.equal(result.wideActionsAligned, true, context)
+          if (contentWidth <= 560) assert.equal(result.stackedActions, true, context)
+        } finally { await page.close() }
+      }
+    }
+  } finally {
+    if (previous === undefined) delete process.env.CMS_TRUSTED_ORIGINS
+    else process.env.CMS_TRUSTED_ORIGINS = previous
+    await closeTypographyBrowser()
+  }
 })
 
 test('a scoped tenant workspace preserves its existing summary without showing other tenants', async () => {
