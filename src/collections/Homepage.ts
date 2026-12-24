@@ -1,5 +1,10 @@
 import type { CollectionConfig } from 'payload'
 
+const helpLabel = (help: string) => ({
+  path: '/components/FieldHelpLabel#FieldHelpLabel',
+  clientProps: { help },
+})
+
 /**
  * Homepage — ONE document per tenant (isGlobal via the multi-tenant plugin):
  * clicking "Homepage" in the nav opens THE editor directly. The whole hero
@@ -35,18 +40,22 @@ export const Homepage: CollectionConfig = {
       localized: true,
       label: 'Trust pill',
       admin: {
-        description: 'The small rounded badge at the top-left of the hero (e.g. “Trusted Since 1996”).',
+        components: {
+          Label: helpLabel('The small badge at the top left of the hero, for example “Trusted Since 1996”.'),
+        },
       },
     },
     {
       name: 'showCaptions',
       type: 'checkbox',
       localized: true,
-      label: 'Show captions (Selected language)',
+      label: 'Show captions',
       // Application-only default: adding the nullable DB columns must not fill existing rows.
       defaultValue: () => false,
       admin: {
-        description: 'Optional and off by default. Enables slide captions and per-slide CTA buttons only in the selected language; the trust pill and main CTA buttons are separate.',
+        components: {
+          Label: helpLabel('Show slide captions and slide buttons in this language. The trust pill and main buttons are controlled separately.'),
+        },
       },
     },
     {
@@ -55,7 +64,9 @@ export const Homepage: CollectionConfig = {
       label: 'CTA buttons',
       maxRows: 4,
       admin: {
-        description: 'The main action buttons over the hero (first one is the highlighted primary). Labels use the selected language; button membership, order and URLs are shared by all languages. Independent of Show captions.',
+        components: {
+          Label: helpLabel('The first button is highlighted. Translate the labels in each language. The list of buttons, their order and their links are shared across all languages.'),
+        },
       },
       fields: [
         // NOT required — same lesson as slide.title: the doc shipped with
