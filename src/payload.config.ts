@@ -19,6 +19,7 @@ import { MediaDirectories } from './collections/MediaDirectories'
 import { Tenants } from './collections/Tenants'
 import { Services } from './collections/Services'
 import { Doctors } from './collections/Doctors'
+import { DoctorDepartments } from './collections/DoctorDepartments'
 import { Technology } from './collections/Technology'
 import { Testimonials } from './collections/Testimonials'
 import { Homepage } from './collections/Homepage'
@@ -79,6 +80,7 @@ const tenantCollections = {
   pages: {},
   services: {},
   doctors: {},
+  'doctor-departments': {},
   technology: {},
   testimonials: {},
   // NOT isGlobal: the plugin's global-doc lookup runs during Payload
@@ -212,6 +214,7 @@ export default buildConfig({
     withHumanLabels(withHostScope(withModuleGating(withDrafts(WebsiteText)))),
     withHumanLabels(withHostScope(withModuleGating(withDrafts(Services)))),
     withHumanLabels(withHostScope(withModuleGating(withDrafts(Doctors)))),
+    withHumanLabels(withHostScope(withModuleGating(withDrafts(DoctorDepartments)))),
     withHumanLabels(withHostScope(withModuleGating(withDrafts(Technology)))),
     withHumanLabels(withHostScope(withModuleGating(withDrafts(PricingCategories)))),
     withHumanLabels(withHostScope(withModuleGating(withDrafts(PricingItems)))),
@@ -367,7 +370,7 @@ export default buildConfig({
         media: {
           prefix: 'serviette-media',
           generateFileURL: ({ filename, prefix }) =>
-            `${process.env.R2_PUBLIC_BASE_URL?.replace(/\/$/, '')}/${prefix}/${filename}`,
+            `${process.env.R2_PUBLIC_BASE_URL?.replace(/\/$/, '')}/${prefix}/${encodeURIComponent(filename)}`,
         },
       },
       bucket: process.env.R2_BUCKET_NAME || '',

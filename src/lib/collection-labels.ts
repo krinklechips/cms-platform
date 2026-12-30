@@ -65,7 +65,12 @@ export const COLLECTION_LABELS: Record<string, LabelEntry> = {
     singular: "Doctor",
     plural: "Doctors",
     description:
-      "The dentist profiles shown on the Our Team page and in the doctor picker on the Contact form.",
+      "Doctor profiles grouped by department. Open a profile and change its Department to move it.",
+  },
+  'doctor-departments': {
+    singular: "Department",
+    plural: "Departments",
+    description: "Create, translate and order the sections on the Doctors page. Publish a department before moving doctors into it.",
   },
   'technology': {
     singular: "Technology",

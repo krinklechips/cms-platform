@@ -137,6 +137,10 @@ export async function readPublishedSnapshots(req: PayloadRequest, tenant: ID, co
         if (valid !== true) throw new APIError(`The saved sandbox text is invalid: ${valid}`, 409)
       }
       const snapshot = object(publicSnapshot(doc, tenant))
+      // Department titles have their own release. A doctor must not carry an embedded sandbox title into production.
+      if (collection === 'doctors' && snapshot.doctorDepartment != null) {
+        snapshot.doctorDepartment = idOf(snapshot.doctorDepartment)
+      }
       const copy = object(doc).copy
       // Validated registry keys describe public copy, including portrait.credentials.
       // Retain source ordering/nulls so unchanged records keep their revision hash.

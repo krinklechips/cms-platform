@@ -6,6 +6,8 @@ import { test } from 'node:test'
 import pg from 'pg'
 import { drizzle } from '@payloadcms/db-postgres/drizzle/node-postgres'
 import { getPayload, type Payload, type SanitizedConfig } from 'payload'
+import { imageUrlFromMedia } from '../src/components/MediaPicker'
+import { isWebsiteImageURL } from '../src/lib/media-validation'
 import { migrations } from '../src/migrations'
 import { loadPayloadConfig } from './helpers/load-payload-config'
 
@@ -60,27 +62,37 @@ test('the frozen migration snapshot adds only the two nullable Payload 3.91 fiel
   assert.deepEqual({ ...current, id: previous.id, prevId: previous.prevId }, previous)
 })
 
-test('actual R2 URL hooks preserve legacy folders when the storage key is null or absent', async () => {
+test('actual R2 URL hooks preserve object identity and return URLs the image picker can save', async () => {
   await withR2Config(async (config) => {
     const media = config.collections.find(({ slug }) => slug === 'media')!
     assert.equal(typeof media.upload === 'object' && media.upload.adapter, 's3')
     const field = media.flattenedFields.find((field) => field.name === 'url')!
     assert.ok('hooks' in field)
-    const filename = 'legacy-doctor.png'
-    const prefix = 'roomchang/doctors'
-    const url = `${assetBase}/${prefix}/${filename}`
-    for (const storageKey of [undefined, null, 'existing-client-object']) {
-      const data = { filename, prefix, _objectKey: storageKey }
-      const expected = storageKey ? `${assetBase}/${prefix}/${storageKey}/${filename}` : url
-      for (const phase of ['afterRead', 'beforeChange'] as const) {
-        const hooks = field.hooks?.[phase]
-        assert.ok(hooks?.length, `R2 must register the ${phase} URL hooks`)
-        let value: unknown = url
-        for (const hook of hooks) {
-          value = await hook({ collection: media, data, originalDoc: data, req: { payload: { config } }, value } as never)
+    const prefix = 'serviette-media/roomchang'
+    for (const [filename, encodedFilename] of [
+      ['legacy-doctor.png', 'legacy-doctor.png'],
+      ['aa13aa0d-e8d9-4ff0-ad19-18c9b05ebac5-FTB bank logo.jpg', 'aa13aa0d-e8d9-4ff0-ad19-18c9b05ebac5-FTB%20bank%20logo.jpg'],
+      ['Clinic #1?.png', 'Clinic%20%231%3F.png'],
+    ]) {
+      for (const storageKey of [undefined, null, 'existing-client-object']) {
+        const data = { filename, prefix, _objectKey: storageKey }
+        const folder = storageKey ? `${prefix}/${storageKey}` : prefix
+        const expected = `${assetBase}/${folder}/${encodedFilename}`
+        for (const phase of ['afterRead', 'beforeChange'] as const) {
+          const hooks = field.hooks?.[phase]
+          assert.ok(hooks?.length, `R2 must register the ${phase} URL hooks`)
+          let value: unknown = `${assetBase}/${folder}/${filename}`
+          for (const hook of hooks) {
+            value = await hook({ collection: media, data, originalDoc: data, req: { payload: { config } }, value } as never)
+          }
+          assert.equal(value, expected)
+          const image = { tenant: 1, mimeType: 'image/jpeg', url: value }
+          assert.equal(imageUrlFromMedia(image, 1), expected)
+          assert.equal(imageUrlFromMedia(image, 2), null)
+          assert.equal(isWebsiteImageURL(value, { id: 1, slug: 'storage-fixture' }), true)
+          assert.equal(isWebsiteImageURL(value, { id: 1, slug: 'roomchang' }), false, 'The fixture host is not a Roomchang asset origin')
+          assert.deepEqual(data, { filename, prefix, _objectKey: storageKey }, 'URL hooks must not rewrite stored identity')
         }
-        assert.equal(value, expected)
-        assert.deepEqual(data, { filename, prefix, _objectKey: storageKey }, 'URL hooks must not rewrite stored identity')
       }
     }
   })

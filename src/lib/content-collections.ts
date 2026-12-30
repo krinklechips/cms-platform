@@ -21,6 +21,7 @@ export const CONTENT_COLLECTION_SLUGS = [
   'pages',
   'services',
   'doctors',
+  'doctor-departments',
   'technology',
   'pricing-categories',
   'pricing-items',
@@ -48,7 +49,7 @@ export type ContentCollectionSlug = (typeof CONTENT_COLLECTION_SLUGS)[number]
 
 export const isCollectionEntitled = (enabled: unknown, slug: string): boolean =>
   Array.isArray(enabled) && (enabled.includes(slug) || slug === 'home-services' && enabled.includes('homepage')
-    || slug === 'website-text' && enabled.includes('pages'))
+    || slug === 'website-text' && enabled.includes('pages') || slug === 'doctor-departments' && enabled.includes('doctors'))
 
 export const isKnownContentSlug = (slug: unknown): slug is ContentCollectionSlug =>
   typeof slug === 'string' && (CONTENT_COLLECTION_SLUGS as readonly string[]).includes(slug)

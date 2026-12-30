@@ -62,6 +62,7 @@ const routes: [string, Record<string, unknown>, string][] = [
   ['pricing-comparison-rows', { set: { id: 12, slug: 'implants-comparison' } }, '/pricing/implants-comparison'],
   ['pricing-comparison-rows', { set: { id: 13, slug: 'full-comparison' } }, '/international/price-comparison'],
   ['doctors', {}, '/team'],
+  ['doctor-departments', {}, '/team'],
   ['homepage', {}, ''],
   ['home-services', {}, '#services'],
   ['website-text', {page:'footer'}, '#site-footer'],
@@ -81,7 +82,7 @@ test('all and only website-content editors share the default-open preview and pu
   const resolved = await config
   assert.equal(resolved.admin.livePreview?.openByDefault, true)
   const expected = new Set([...routes.map(([slug]) => slug), 'meanpack-websites'])
-  assert.equal(expected.size, 30)
+  assert.equal(expected.size, 31)
   assert.deepEqual(new Set(resolved.admin.livePreview?.collections), expected)
   for (const collection of resolved.collections) {
     const controls = collection.admin?.components?.edit?.beforeDocumentControls ?? []
