@@ -33,6 +33,7 @@ import * as migration_20261203_032014_roomchang_editing_pages from './20261203_0
 import * as migration_20261204_074211_enoch_editorial_and_seo from './20261204_074211_enoch_editorial_and_seo';
 import * as migration_20261214_045844_dental_website_content from './20261214_045844_dental_website_content';
 import * as migration_20261216_023000_preferred_doctor_visibility from './20261216_023000_preferred_doctor_visibility';
+import * as migration_20261230_064254_doctor_departments from './20261230_064254_doctor_departments';
 
 export const migrations = [
   {
@@ -209,5 +210,10 @@ export const migrations = [
     up: migration_20261216_023000_preferred_doctor_visibility.up,
     down: migration_20261216_023000_preferred_doctor_visibility.down,
     name: '20261216_023000_preferred_doctor_visibility',
+  },
+  {
+    up: migration_20261230_064254_doctor_departments.up,
+    down: migration_20261230_064254_doctor_departments.down,
+    name: '20261230_064254_doctor_departments',
   },
 ];

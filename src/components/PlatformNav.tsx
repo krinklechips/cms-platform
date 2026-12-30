@@ -84,7 +84,7 @@ export const PlatformNav: React.FC<NavServerProps> = async (props) => {
       label: group.label,
       items: group.entities.map((entity) => ({
         label: getTranslation(entity.label, props.i18n),
-        href: `${adminRoute}/${entity.type}/${entity.slug}`,
+        href: `${adminRoute}/${entity.type}/${entity.slug}${entity.slug === 'doctors' ? '?groupBy=doctorDepartment' : ''}`,
         id: `nav-${entity.slug}`,
       })),
     }))

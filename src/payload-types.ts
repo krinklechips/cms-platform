@@ -80,6 +80,7 @@ export interface Config {
     'website-text': WebsiteText;
     services: Service;
     doctors: Doctor;
+    'doctor-departments': DoctorDepartment;
     technology: Technology;
     'pricing-categories': PricingCategory;
     'pricing-items': PricingItem;
@@ -132,6 +133,7 @@ export interface Config {
     'website-text': WebsiteTextSelect<false> | WebsiteTextSelect<true>;
     services: ServicesSelect<false> | ServicesSelect<true>;
     doctors: DoctorsSelect<false> | DoctorsSelect<true>;
+    'doctor-departments': DoctorDepartmentsSelect<false> | DoctorDepartmentsSelect<true>;
     technology: TechnologySelect<false> | TechnologySelect<true>;
     'pricing-categories': PricingCategoriesSelect<false> | PricingCategoriesSelect<true>;
     'pricing-items': PricingItemsSelect<false> | PricingItemsSelect<true>;
@@ -2491,7 +2493,7 @@ export interface Service {
   _status?: ('draft' | 'published') | null;
 }
 /**
- * The dentist profiles shown on the Our Team page and in the doctor picker on the Contact form.
+ * Doctor profiles grouped by department. Open a profile and change its Department to move it.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "doctors".
@@ -2512,11 +2514,12 @@ export interface Doctor {
    * e.g. "Orthodontist"
    */
   role?: string | null;
-  /**
-   * Which heading the doctor is grouped under on the Team page.
-   */
   department?:
     ('GENERAL' | 'ORTHODONTICS' | 'IMPLANTOLOGY' | 'COSMETIC' | 'PEDIATRICS' | 'SENIOR_CONSULTANT' | 'DIRECTOR') | null;
+  /**
+   * Choose the section where this doctor appears on the Doctors page.
+   */
+  doctorDepartment?: (number | null) | DoctorDepartment;
   specialty?:
     | {
         value: string;
@@ -2548,6 +2551,26 @@ export interface Doctor {
    */
   showInPreferredDoctorList?: boolean | null;
   published?: boolean | null;
+  _editorialRevision?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
+}
+/**
+ * Create, translate and order the sections on the Doctors page. Publish a department before moving doctors into it.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "doctor-departments".
+ */
+export interface DoctorDepartment {
+  id: number;
+  tenant?: (number | null) | Tenant;
+  name: string;
+  /**
+   * Departments with lower numbers appear first on the Doctors page.
+   */
+  order: number;
+  legacyCode?: string | null;
   _editorialRevision?: string | null;
   updatedAt: string;
   createdAt: string;
@@ -4318,6 +4341,10 @@ export interface PayloadLockedDocument {
         value: number | Doctor;
       } | null)
     | ({
+        relationTo: 'doctor-departments';
+        value: number | DoctorDepartment;
+      } | null)
+    | ({
         relationTo: 'technology';
         value: number | Technology;
       } | null)
@@ -6031,6 +6058,7 @@ export interface DoctorsSelect<T extends boolean = true> {
   credentials?: T;
   role?: T;
   department?: T;
+  doctorDepartment?: T;
   specialty?:
     | T
     | {
@@ -6050,6 +6078,20 @@ export interface DoctorsSelect<T extends boolean = true> {
   order?: T;
   showInPreferredDoctorList?: T;
   published?: T;
+  _editorialRevision?: T;
+  updatedAt?: T;
+  createdAt?: T;
+  _status?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "doctor-departments_select".
+ */
+export interface DoctorDepartmentsSelect<T extends boolean = true> {
+  tenant?: T;
+  name?: T;
+  order?: T;
+  legacyCode?: T;
   _editorialRevision?: T;
   updatedAt?: T;
   createdAt?: T;

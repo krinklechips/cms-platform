@@ -94,6 +94,54 @@ test('native Roomchang production releases freeze reviewed preview content and i
         assert.equal(profile._status, 'published')
       }
     })
+    await t.test('doctor departments group sandbox profiles and release their headings independently', async () => {
+      const department = await cms.create({ collection: 'doctor-departments', locale: 'en', user: editor, overrideAccess: false,
+        data: { tenant: tenant.id, name: 'Endodontics', order: 40, _status: 'published' } })
+      const foreignDepartment = await cms.create({ collection: 'doctor-departments', locale: 'en', user: outsider, overrideAccess: false,
+        data: { tenant: foreign.id, name: 'Another workspace', order: 20, _status: 'published' } })
+      const doctor = await cms.create({ collection: 'doctors', locale: 'en', user: editor, overrideAccess: false,
+        data: { tenant: tenant.id, name: 'Grouping fixture', department: 'GENERAL', _status: 'published' } })
+      const promote = async (collection: 'doctors' | 'doctor-departments', id: number) => {
+        const route = `production-publishing/${collection}/${id}?locale=en`
+        const status = await invoke(route, { headers: cookieHeaders })
+        assert.equal(status.status, 200, await status.clone().text())
+        const { previewRevision } = await status.json()
+        const response = await invoke(route, { method: 'POST', headers: cookieHeaders,
+          body: JSON.stringify({ action: 'publish', expectedRevision: previewRevision }) })
+        assert.equal(response.status, 200, await response.clone().text())
+      }
+      const read = async (collection: string) => {
+        const response = await invoke(`${collection}?locale=en&depth=1&limit=100`)
+        assert.equal(response.status, 200, await response.clone().text())
+        return (await response.json()).docs as Record<string, unknown>[]
+      }
+      const record = (docs: Record<string, unknown>[]) => docs.find(row => row.id === doctor.id)
+      const update = async (doctorDepartment: number, draft: boolean) => {
+        const opened = await cms.findByID({ collection: 'doctors', id: doctor.id, locale: 'en', draft: true,
+          user: editor, overrideAccess: false })
+        return cms.update({ collection: 'doctors', id: doctor.id, locale: 'en', draft,
+          ...(draft ? {} : { publishSpecificLocale: 'en' as const }), user: editor, overrideAccess: false,
+          data: { doctorDepartment, _status: draft ? 'draft' : 'published', _editorialRevision: opened._editorialRevision } })
+      }
+
+      await promote('doctors', doctor.id)
+      await assert.rejects(() => update(foreignDepartment.id, true), /department|invalid/i)
+      await update(department.id, true)
+      assert.equal(record(await read('doctors'))?.doctorDepartment ?? null, null)
+      await update(department.id, false)
+      const preview = record(await read('doctors'))
+      assert.equal((preview?.doctorDepartment as { id?: number })?.id, department.id)
+      assert.equal(preview?.department, 'GENERAL')
+      assert.deepEqual((await read('doctor-departments')).map(row => row.name), ['Endodontics'])
+      assert.equal(record(await read('production-content/doctors'))?.doctorDepartment ?? null, null)
+      assert.deepEqual(await read('production-content/doctor-departments'), [])
+
+      await promote('doctors', doctor.id)
+      assert.equal(record(await read('production-content/doctors'))?.doctorDepartment, department.id)
+      assert.deepEqual(await read('production-content/doctor-departments'), [])
+      await promote('doctor-departments', department.id)
+      assert.deepEqual((await read('production-content/doctor-departments')).map(row => row.name), ['Endodontics'])
+    })
     await t.test('a Roomchang editor can draft, publish to sandbox and promote Khmer Facilities copy using their browser session', async () => {
       const doc = await cms.create({ collection: 'website-text', user: editor, overrideAccess: false, locale: 'en',
         data: { tenant: tenant.id, page: 'facilities', copy: { 'facilities.hero.title': 'Fixture Facilities' }, _status: 'published' } })

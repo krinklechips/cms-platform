@@ -1,4 +1,11 @@
-import type { CollectionConfig } from 'payload'
+import { APIError, type CollectionConfig } from 'payload'
+import { getHostTenant } from '@/lib/host-scope'
+
+function relationshipID(value: unknown): number | string | null {
+  const id = value && typeof value === 'object' && 'id' in value ? value.id : value
+  if (typeof id === 'number') return Number.isFinite(id) ? id : null
+  return typeof id === 'string' && id.trim() ? id : null
+}
 
 /**
  * Doctors — mirrors the live site's `doctors` table (Supabase).
@@ -8,12 +15,32 @@ import type { CollectionConfig } from 'payload'
 export const Doctors: CollectionConfig = {
   slug: 'doctors',
   admin: {
-    group: 'Main Pages',
+    group: 'Doctors',
     useAsTitle: 'name',
-    defaultColumns: ['name', 'role', 'department', 'published', 'order'],
+    defaultColumns: ['name', 'role', 'published', 'order'],
+    groupBy: true,
   },
+  defaultSort: 'order',
   access: {
     read: () => true,
+  },
+  hooks: {
+    beforeValidate: [async ({ data, originalDoc, req }) => {
+      if (!data || !(Object.hasOwn(data, 'doctorDepartment') || Object.hasOwn(data, 'tenant'))) return data
+      const value = Object.hasOwn(data, 'doctorDepartment') ? data.doctorDepartment : originalDoc?.doctorDepartment
+      if (value == null) return data
+      const id = relationshipID(value)
+      const tenant = relationshipID(data.tenant ?? originalDoc?.tenant) ?? (await getHostTenant(req))?.id
+      const department = id == null ? null : await req.payload.findByID({
+        collection: 'doctor-departments', id, depth: 0, draft: true, overrideAccess: true, disableErrors: true,
+        select: { tenant: true }, req: Object.assign(Object.create(req), req),
+      })
+      const owner = relationshipID(department?.tenant)
+      if (tenant == null || owner == null || String(owner) !== String(tenant)) {
+        throw new APIError('Choose a department from this workspace.', 400)
+      }
+      return data
+    }],
   },
   fields: [
     {
@@ -47,9 +74,7 @@ export const Doctors: CollectionConfig = {
       admin: { description: 'e.g. "Orthodontist"' },
     },
     {
-      // Was free text: raw enum values leaked into the list view and a typo
-      // silently dropped a doctor from the Team-page grouping (UX audit).
-      // Values stay the live-site enum; labels are what editors read.
+      // Historical grouping and existing appointment eligibility still use this value.
       name: 'department',
       type: 'select',
       index: true,
@@ -62,7 +87,19 @@ export const Doctors: CollectionConfig = {
         { label: 'Senior Consultant', value: 'SENIOR_CONSULTANT' },
         { label: 'Director', value: 'DIRECTOR' },
       ],
-      admin: { description: 'Which heading the doctor is grouped under on the Team page.' },
+      admin: { hidden: true, readOnly: true },
+    },
+    {
+      name: 'doctorDepartment',
+      label: 'Department',
+      type: 'relationship',
+      relationTo: 'doctor-departments',
+      index: true,
+      filterOptions: async ({ data, req }) => {
+        const tenant = relationshipID(data?.tenant) ?? (await getHostTenant(req))?.id
+        return tenant == null ? false : { tenant: { equals: tenant } }
+      },
+      admin: { description: 'Choose the section where this doctor appears on the Doctors page.' },
     },
     {
       name: 'specialty',
