@@ -107,6 +107,32 @@ test('isolated PostgreSQL release migration preserves all tables and native prev
       assert.equal((await pool!.query('SELECT count(*)::int AS count FROM seo_keyword_plans_keywords')).rows[0].count, 0)
       await assert.rejects(() => migration.down({ db: drizzle(pool!) } as never), /retained/)
     })
+    await t.test('Technology menu migration preserves Technology drafts, published content and frozen releases', async () => {
+      const menu = migrations.find(item => item.name.endsWith('_technology_menu'))!
+      assert.ok(menu)
+      const afterEnoch = migrations.findIndex(item => item.name.endsWith('_enoch_editorial_and_seo')) + 1
+      const database = pool!
+      const args = { db: drizzle(database) } as never
+      for (const previous of migrations.slice(afterEnoch, migrations.indexOf(menu))) await previous.up(args)
+      const tenantId = (await database.query("SELECT id FROM tenants WHERE slug='roomchang'")).rows[0].id
+      const pageId = (await database.query("INSERT INTO technology(tenant_id,slug,_status) VALUES($1,'existing-technology','published') RETURNING id", [tenantId])).rows[0].id
+      const versionId = (await database.query("INSERT INTO _technology_v(parent_id,version_tenant_id,version_slug,version__status,latest) VALUES($1,$2,'unpublished-title','draft',true) RETURNING id", [pageId, tenantId])).rows[0].id
+      await database.query("INSERT INTO technology_locales(_parent_id,_locale,name) VALUES($1,'en','Existing Technology page')", [pageId])
+      await database.query("INSERT INTO _technology_v_locales(_parent_id,_locale,version_name) VALUES($1,'en','Unsaved-to-live title')", [versionId])
+      await database.query("INSERT INTO production_releases(tenant_id,doc_collection,document_i_d,snapshots,locales,revisions,released_at) VALUES($1,'technology',$2,$3,'[\"en\"]','{}',now())",
+        [tenantId, String(pageId), JSON.stringify({ en: { id: pageId, slug: 'existing-technology', name: 'Frozen title' } })])
+      const tables = ['technology', '_technology_v', 'technology_locales', '_technology_v_locales', 'production_releases']
+      const records = () => Promise.all(tables.map(table => database.query(`SELECT to_jsonb(row) - 'show_in_technology_menu' - 'version_show_in_technology_menu' AS record FROM "${table}" AS row ORDER BY id`).then(result => result.rows)))
+      const policies = () => database.query("SELECT relname,relrowsecurity FROM pg_class JOIN pg_namespace ON pg_namespace.oid = relnamespace WHERE nspname = 'public' ORDER BY relname").then(result => result.rows)
+      const before = await records()
+      const policiesBefore = await policies()
+      await menu.up(args)
+      assert.deepEqual(await records(), before)
+      assert.deepEqual(await policies(), policiesBefore)
+      assert.deepEqual((await database.query('SELECT show_in_technology_menu FROM technology WHERE id=$1', [pageId])).rows, [{ show_in_technology_menu: false }])
+      assert.deepEqual((await database.query('SELECT version_show_in_technology_menu FROM _technology_v WHERE id=$1', [versionId])).rows, [{ version_show_in_technology_menu: false }])
+      await assert.rejects(() => menu.down(args), /retained/)
+    })
     // The native race uses a second empty owned database, leaving migration preservation evidence intact.
     await pool.query('CREATE DATABASE production_race_fixture')
     const key = randomUUID()
@@ -123,6 +149,8 @@ test('isolated PostgreSQL release migration preserves all tables and native prev
           fields: [{ name: 'tenant', type: 'relationship', relationTo: 'tenants' }, { name: 'title', type: 'text', localized: true },
             { name: 'slug', type: 'text', localized: true }] })),
         { slug: 'website-text', fields: [{ name: 'page', type: 'text' }, { name: 'copy', type: 'json', localized: true }] },
+        { slug: 'technology', fields: [{ name: 'slug', type: 'text' }, { name: 'name', type: 'text', localized: true },
+          { name: 'order', type: 'number' }, { name: 'showInTechnologyMenu', type: 'checkbox' }] },
         ProductionReleases, ProductionReleaseEvents,
       ],
     }) })
@@ -250,6 +278,42 @@ test('isolated PostgreSQL release migration preserves all tables and native prev
       assert.equal(all.totalDocs, 2)
       assert.deepEqual(all.docs[0].copy.cn, allSnapshots.cn.copy)
       assert.equal(reads.length, 2, 'All-locale requests must keep every language')
+    })
+
+    await t.test('The PostgreSQL Technology menu query reads only small link records in the requested locale and tenant', async t => {
+      const otherTenant = await payload.create({ collection: 'tenants', data: { name: 'Menu tenant', slug: 'menu-foreign-fixture' } as never })
+      const technology = (id: number, slug: string, name: string | null, showInTechnologyMenu = true) =>
+        ({ id, slug, name, order: id, showInTechnologyMenu, content: 'Full Technology page '.repeat(2000) })
+      const released = (id: number, snapshots: Record<string, unknown>, locales: string[], owner = tenant.id) =>
+        db.query("INSERT INTO production_releases(tenant_id,doc_collection,document_i_d,snapshots,locales,revisions,released_at) VALUES($1,'technology',$2,$3,$4,'{}',now())",
+          [owner, String(id), JSON.stringify(snapshots), JSON.stringify(locales)])
+      await Promise.all([
+        released(901, { en: technology(901, 'opted-in', 'English'), kh: technology(901, 'opted-in', 'Khmer') }, ['en', 'kh']),
+        released(902, { kh: technology(902, 'opted-out', 'Excluded', false) }, ['kh']),
+        released(903, { en: technology(903, 'en-only', 'English release only'), kh: technology(903, 'en-only', 'No Khmer release') }, ['en']),
+        released(904, { kh: technology(904, 'foreign', 'Wrong tenant') }, ['kh'], otherTenant.id),
+        released(905, { en: technology(905, 'missing-khmer', 'English fallback'), kh: technology(905, 'missing-khmer', null) }, ['en', 'kh']),
+      ])
+      const reads: Record<string, unknown>[][] = []
+      const query = db.query.bind(db)
+      t.mock.method(db, 'query', (...args: unknown[]) => {
+        const response = Reflect.apply(query, db, args)
+        if (typeof args[0] !== 'string' || !args[0].includes('AS entry(snapshot)')) return response
+        return (response as Promise<pg.QueryResult<{ snapshots: Record<string, unknown> }>>).then(result => {
+          reads.push(result.rows.map(row => row.snapshots))
+          return result
+        })
+      })
+      const url = new URL('https://roomchang.serviettelab.com/api/production-content/technology?locale=kh&view=technology-menu')
+      const response = await handleEndpoints({ config: payload.config, payloadInstanceCacheKey: key,
+        request: new Request(url, { headers: { host: url.host } }) })
+      assert.equal(response.status, 200, await response.clone().text())
+      const actual = await response.json()
+      assert.equal(actual.totalDocs, 1)
+      assert.deepEqual(actual.docs, [{ id: 901, slug: 'opted-in', name: 'Khmer', order: 901, showInTechnologyMenu: true }])
+      assert.equal(reads.length, 1)
+      assert.equal(reads[0].length, 2, 'Unpublished languages, unchecked records and other tenants stay in PostgreSQL')
+      assert.ok(Buffer.byteLength(JSON.stringify(reads[0])) < 1024, 'Full Technology page bodies stay in PostgreSQL')
     })
   } finally {
     if (cms) {

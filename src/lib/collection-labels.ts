@@ -76,7 +76,7 @@ export const COLLECTION_LABELS: Record<string, LabelEntry> = {
     singular: "Technology",
     plural: "Technology & Equipment",
     description:
-      "Every item in the Technology menu — its card on the Technology page and its own detail page.",
+      "Technology overview cards and detail pages. Use Show in Technology menu to add a published page to the submenu.",
   },
   'pricing-categories': {
     singular: "Price List Section",

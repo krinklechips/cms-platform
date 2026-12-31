@@ -2577,7 +2577,7 @@ export interface DoctorDepartment {
   _status?: ('draft' | 'published') | null;
 }
 /**
- * Every item in the Technology menu — its card on the Technology page and its own detail page.
+ * Technology overview cards and detail pages. Use Show in Technology menu to add a published page to the submenu.
  *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "technology".
@@ -3365,6 +3365,10 @@ export interface Technology {
    */
   imageUrl?: string | null;
   order?: number | null;
+  /**
+   * Adds this published page to the website’s Technology submenu. New menu links follow the Order field.
+   */
+  showInTechnologyMenu?: boolean | null;
   published?: boolean | null;
   _editorialRevision?: string | null;
   updatedAt: string;
@@ -6660,6 +6664,7 @@ export interface TechnologySelect<T extends boolean = true> {
       };
   imageUrl?: T;
   order?: T;
+  showInTechnologyMenu?: T;
   published?: T;
   _editorialRevision?: T;
   updatedAt?: T;

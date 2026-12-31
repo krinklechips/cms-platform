@@ -321,11 +321,35 @@ async function readContentReleases(
   }
 }
 
+async function readTechnologyMenuReleases(req: PayloadRequest, tenant: ID, locale: Locale): Promise<ContentRelease[]> {
+  if (req.payload.db.name !== 'postgres' || (await req.transactionID) != null) {
+    return readContentReleases(req, tenant, 'technology', locale, 'none')
+  }
+
+  const { pool } = req.payload.db as unknown as PostgresAdapter
+  // The shared header needs link metadata, so let PostgreSQL omit page bodies.
+  const { rows } = await pool.query<ContentRelease>(`
+    SELECT jsonb_build_object($2::text, jsonb_build_object(
+      'id', snapshot -> 'id', 'slug', snapshot -> 'slug', 'name', snapshot -> 'name',
+      'order', snapshot -> 'order', 'showInTechnologyMenu', true
+    )) AS snapshots, release.locales
+    FROM production_releases AS release
+    CROSS JOIN LATERAL (VALUES (release.snapshots -> $2::text)) AS entry(snapshot)
+    WHERE release.tenant_id = $1 AND release.doc_collection = 'technology'
+      AND release.locales @> jsonb_build_array($2::text)
+      AND snapshot -> 'showInTechnologyMenu' = 'true'::jsonb
+    ORDER BY release.id DESC
+  `, [tenant, locale])
+  return rows
+}
+
 const content: Endpoint['handler'] = async req => {
   const collection = collectionOf(req)
   const locale = localeOf(req, true)
   const fallback = req.searchParams?.get('fallback-locale') ?? 'en'
   if (!['none', 'en'].includes(fallback)) throw new APIError('Unsupported production fallback locale.', 400)
+  const technologyMenu = collection === 'technology' && req.searchParams?.get('view') === 'technology-menu'
+  if (technologyMenu && locale === 'all') throw new APIError('Select a language for the Technology menu.', 400)
   const host = cmsRequestHost(req.headers)
   const tenant = requireRoomchangTenant(await getTenantIdentityByHost(req.payload, host).catch(() => null))
   const integer = (key: string, defaultValue: number, max: number) => {
@@ -337,13 +361,20 @@ const content: Endpoint['handler'] = async req => {
   const limit = integer('limit', 10, 1000)
   const page = integer('page', 1, 1000000)
   const schema = req.payload.collections[collection].config.fields
-  const records = await readContentReleases(req, tenant.id, collection, locale, fallback)
+  const records = technologyMenu && locale !== 'all'
+    ? await readTechnologyMenuReleases(req, tenant.id, locale)
+    : await readContentReleases(req, tenant.id, collection, locale, fallback)
   let docs = records.flatMap(record => {
     const snapshots = object(record.snapshots)
     const active = Array.isArray(record.locales) ? record.locales : []
     if (locale === 'all') return active.length ? [allLocales(schema, snapshots, req)] : []
     if (!active.includes(locale)) return []
     const doc = object(snapshots[locale])
+    if (technologyMenu) {
+      const { id, slug, name, order, showInTechnologyMenu } = doc
+      if (showInTechnologyMenu !== true || typeof slug !== 'string' || !slug.trim() || typeof name !== 'string' || !name.trim()) return []
+      return [{ id, slug, name, order, showInTechnologyMenu }]
+    }
     return [fallback === 'en' ? fallbackLocalized(schema, doc, object(snapshots.en), req) : doc]
   })
   const at = (doc: Doc, path: string): unknown => path.split('.').reduce<unknown>((value, key) => object(value)[key], doc)
