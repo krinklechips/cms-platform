@@ -25,7 +25,7 @@ test('native Roomchang production releases freeze reviewed preview content and i
   try {
     assert.ok(cms.config.endpoints.some(endpoint => endpoint.path === '/production-content/:collection'), 'Production content endpoint must be registered')
     const fixtureModule = await cms.create({ collection: 'modules', data: { name: 'Fixture', key: 'production-fixture', defaultMonthlyPrice: 0,
-      contentCollections: ['services', 'pages', 'homepage', 'doctors'] } as never })
+      contentCollections: ['services', 'pages', 'homepage', 'doctors', 'technology'] } as never })
     const tenants = []
     for (const slug of ['roomchang', 'foreign']) tenants.push(await cms.create({ collection: 'tenants', data: { name: slug, slug,
       domains: [{ domain: `${slug}.serviettelab.com` }], subscriptions: [{ module: fixtureModule.id, active: true }] } }))
@@ -58,6 +58,53 @@ test('native Roomchang production releases freeze reviewed preview content and i
       assert.equal(response.status, 200, await response.clone().text())
       return response.json()
     }
+    await t.test('Technology menu changes go through draft, sandbox and locale-specific release', async () => {
+      const technology = await cms.create({ collection: 'technology', locale: 'en', user: editor, overrideAccess: false,
+        data: { tenant: tenant.id, name: 'English menu item', slug: 'menu-test', order: 10, _status: 'published' } })
+      await cms.create({ collection: 'technology', locale: 'en', user: outsider, overrideAccess: false,
+        data: { tenant: foreign.id, name: 'Other workspace', slug: 'foreign-menu-item', showInTechnologyMenu: true, _status: 'published' } })
+      assert.equal(technology.showInTechnologyMenu, false)
+      const save = async (locale: 'en' | 'kh', data: { showInTechnologyMenu?: boolean; name?: string }, draft = false) => {
+        const opened = await cms.findByID({ collection: 'technology', id: technology.id, locale, draft: true, user: editor, overrideAccess: false })
+        return cms.update({ collection: 'technology', id: technology.id, locale, user: editor, draft, overrideAccess: false,
+          ...(draft ? {} : { publishSpecificLocale: locale }), data: { ...data, _status: draft ? 'draft' : 'published', _editorialRevision: opened._editorialRevision } })
+      }
+      const promote = async (locale: 'en' | 'kh') => {
+        const route = `production-publishing/technology/${technology.id}?locale=${locale}`
+        const status = await invoke(route, { headers: cookieHeaders })
+        assert.equal(status.status, 200, await status.clone().text())
+        const { previewRevision } = await status.json()
+        const release = await invoke(route, { method: 'POST', headers: cookieHeaders,
+          body: JSON.stringify({ action: 'publish', expectedRevision: previewRevision }) })
+        assert.equal(release.status, 200, await release.clone().text())
+      }
+      const links = async (locale: 'en' | 'kh', sandbox = false) => {
+        const query = new URLSearchParams({ locale, 'fallback-locale': 'none', depth: '0',
+          'where[showInTechnologyMenu][equals]': 'true', ...(sandbox ? {} : { view: 'technology-menu' }) })
+        const response = await invoke(`${sandbox ? 'technology' : 'production-content/technology'}?${query}`)
+        assert.equal(response.status, 200, await response.clone().text())
+        return (await response.json()).docs
+      }
+      await promote('en')
+      await save('en', { showInTechnologyMenu: true }, true)
+      assert.deepEqual(await links('en', true), [], 'A saved draft must not change public sandbox navigation')
+      assert.deepEqual(await links('en'), [], 'A saved draft must not change live navigation')
+      await save('en', { showInTechnologyMenu: true })
+      assert.deepEqual((await links('en', true)).map((record: { id: number }) => record.id), [technology.id])
+      assert.deepEqual(await links('en'), [], 'Publishing to sandbox must not change live navigation')
+      await promote('en')
+      const expected = { id: technology.id, slug: 'menu-test', name: 'English menu item', order: 10, showInTechnologyMenu: true }
+      assert.deepEqual(await links('en'), [expected])
+      await save('kh', { name: 'Khmer menu item' })
+      assert.deepEqual(await links('kh'), [], 'A menu link needs an active release in its own language')
+      await promote('kh')
+      assert.deepEqual(await links('kh'), [{ ...expected, name: 'Khmer menu item' }])
+      assert.deepEqual(await links('en'), [expected])
+      await save('en', { showInTechnologyMenu: false })
+      await promote('en')
+      assert.deepEqual(await links('en'), [])
+      assert.deepEqual(await links('kh'), [])
+    })
     await t.test('promoting doctor picker visibility updates all live languages and keeps each published profile', async () => {
       const doctor = await cms.create({ collection: 'doctors', locale: 'en', user: editor, overrideAccess: false,
         data: { tenant: tenant.id, name: 'English doctor', _status: 'published' } })

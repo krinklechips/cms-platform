@@ -134,10 +134,16 @@ test('detail URL migration, rollback, concurrent reservations and locale restore
       await assert.rejects(() => payload.db.create({ collection, data: { tenant, slug: 'raced-address' } }))
     })
     const after = await snapshot()
+    const technologyMenuDefaults: Record<string, string> = {
+      technology: 'show_in_technology_menu',
+      _technology_v: 'version_show_in_technology_menu',
+    }
     for (const table of Object.keys(retained)) {
       const rows = retained[table] as { row: { id: number } }[]
       const ids = new Set(rows.map(entry => entry.row.id))
-      assert.deepEqual((after[table] as { row: { id: number } }[]).filter(entry => ids.has(entry.row.id)), rows, `Existing ${table} rows changed`)
+      const menuField = technologyMenuDefaults[table]
+      const expected = menuField ? rows.map(entry => ({ row: { ...entry.row, [menuField]: false } })) : rows
+      assert.deepEqual((after[table] as { row: { id: number } }[]).filter(entry => ids.has(entry.row.id)), expected, `Existing ${table} rows changed`)
     }
     t.diagnostic(`Index up/down/up and native races/restores preserved all ${Object.keys(retained).length} predecessor tables`)
   } finally {

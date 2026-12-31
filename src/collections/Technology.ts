@@ -114,6 +114,16 @@ export const Technology: CollectionConfig = {
       admin: { position: 'sidebar' },
     },
     {
+      name: 'showInTechnologyMenu',
+      label: 'Show in Technology menu',
+      type: 'checkbox',
+      defaultValue: false,
+      admin: {
+        position: 'sidebar',
+        description: 'Adds this published page to the website’s Technology submenu. New menu links follow the Order field.',
+      },
+    },
+    {
       name: 'published',
       type: 'checkbox',
       defaultValue: true,
