@@ -5,9 +5,12 @@ import { TextInput, TextareaInput, useDocumentInfo, useField, useFormFields, use
 import type { JSONFieldClientComponent } from 'payload'
 import { websiteTextDefault, websiteTextPage, type WebsiteTextField } from '../lib/website-text'
 import { isWebsiteTextUrl } from '../lib/website-text-urls'
+import { AltTextLabel } from './AltTextHelp'
 import { WebsiteTextImagePicker } from './ImageUrlPreview'
 import { WarrantyTermsFields } from './WarrantyTermsFields'
 import { usePricingTextSection } from './PricingEditorContext'
+
+const altTextKey = /(?:^|\.)alt(?:Pattern)?(?:\.|$)|\.(?:imageAlt(?:Fallback)?|logoAlt|contactAlt|metadataImageAlt)$/
 
 const pricingSections = [
   ['Page introduction', [
@@ -91,6 +94,9 @@ export const WebsiteTextFields: JSONFieldClientComponent = ({ path, readOnly }) 
       )
     }
     return <TextareaInput key={field.key} path={fieldPath} label={label}
+      Label={altTextKey.test(field.key) ? (
+        <AltTextLabel label={label} path={fieldPath} hasPlaceholders={field.key.endsWith('.altPattern')} />
+      ) : undefined}
       value={current} rows={field.english.length > 160 ? 5 : 2}
       readOnly={inputReadOnly}
       description={definition.shared || localeCode === 'en' ? undefined : field.english}

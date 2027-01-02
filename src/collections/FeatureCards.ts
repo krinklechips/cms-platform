@@ -1,4 +1,5 @@
 import type { CollectionConfig } from 'payload'
+import { altTextAdmin } from '../lib/alt-text-help'
 
 /**
  * FeatureCards — mirrors the live site's `homepage_feature_cards` table (Supabase).
@@ -55,6 +56,7 @@ export const FeatureCards: CollectionConfig = {
     {
       name: 'imageAlt',
       type: 'text',
+      admin: altTextAdmin,
       localized: true,
     },
     {

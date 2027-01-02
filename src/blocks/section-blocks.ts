@@ -1,4 +1,5 @@
 import type { Block, Field } from 'payload'
+import { altTextAdmin } from '../lib/alt-text-help'
 
 /**
  * SECTION BLOCKS — the structured replacement for the raw `content` JSON on
@@ -229,7 +230,7 @@ const image: Block = {
       description: 'Fallback URL, used only when no Media Library image is selected.',
       components: { afterInput: ['/components/ImageUrlPreview#SectionImageUrlPreview'] },
     } },
-    { name: 'alt', type: 'text' },
+    { name: 'alt', type: 'text', admin: altTextAdmin },
     { name: 'heading', type: 'text' },
     { name: 'subheading', type: 'text' },
     { name: 'caption', type: 'text' },
@@ -272,7 +273,7 @@ const imagePairSide = (name: 'left' | 'right'): Field => ({
       description: 'Fallback URL, used only when no Media Library image is selected.',
       components: { afterInput: ['/components/ImageUrlPreview#SectionImageUrlPreview'] },
     } },
-    { name: 'alt', type: 'text' },
+    { name: 'alt', type: 'text', admin: altTextAdmin },
     { name: 'caption', type: 'text' },
   ],
 })

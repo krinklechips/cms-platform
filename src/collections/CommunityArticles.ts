@@ -1,4 +1,5 @@
 import type { CollectionConfig } from 'payload'
+import { altTextAdmin } from '../lib/alt-text-help'
 
 /**
  * CommunityArticles — mirrors the live site's `community_articles` table (Supabase).
@@ -56,6 +57,7 @@ export const CommunityArticles: CollectionConfig = {
     {
       name: 'imageAlt',
       type: 'text',
+      admin: altTextAdmin,
       localized: true,
     },
     {

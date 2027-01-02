@@ -1,4 +1,5 @@
 import type { CollectionConfig } from 'payload'
+import { altTextAdmin } from '../lib/alt-text-help'
 
 /**
  * TimelineEvents — mirrors the live site's `timeline_events` table (Supabase).
@@ -59,6 +60,7 @@ export const TimelineEvents: CollectionConfig = {
     {
       name: 'imageAlt',
       type: 'text',
+      admin: altTextAdmin,
       localized: true,
     },
     {

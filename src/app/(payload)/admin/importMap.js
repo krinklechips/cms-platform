@@ -13,6 +13,7 @@ import { ImageCell as ImageCell_686f17e722b2f5209effbf3003fe9a1e } from '../../.
 import { ImageUrlPreview as ImageUrlPreview_7462301dd20d90072f654d047389192b } from '../../../components/ImageUrlPreview'
 import { StatUsage as StatUsage_e76f63958c0e6f6da6b1741c5e710bba } from '../../../components/StatUsage'
 import { StatNameCell as StatNameCell_e76f63958c0e6f6da6b1741c5e710bba } from '../../../components/StatUsage'
+import { NativeAltTextLabel as NativeAltTextLabel_fb13b1e6dd1704bc523435ba7b40bfb4 } from '../../../components/AltTextHelp'
 import { SectionImageUrlPreview as SectionImageUrlPreview_7462301dd20d90072f654d047389192b } from '../../../components/ImageUrlPreview'
 import { WebsiteTextPageCell as WebsiteTextPageCell_7b707e9f0094bda33bcbfb37defa5817 } from '../../../components/WebsiteTextPageCell'
 import { WebsiteTextFields as WebsiteTextFields_fad1b0f1b34cb78abebdb565ee278802 } from '../../../components/WebsiteTextFields'
@@ -53,6 +54,7 @@ export const importMap = {
   "/components/ImageUrlPreview#ImageUrlPreview": ImageUrlPreview_7462301dd20d90072f654d047389192b,
   "/components/StatUsage#StatUsage": StatUsage_e76f63958c0e6f6da6b1741c5e710bba,
   "/components/StatUsage#StatNameCell": StatNameCell_e76f63958c0e6f6da6b1741c5e710bba,
+  "/components/AltTextHelp#NativeAltTextLabel": NativeAltTextLabel_fb13b1e6dd1704bc523435ba7b40bfb4,
   "/components/ImageUrlPreview#SectionImageUrlPreview": SectionImageUrlPreview_7462301dd20d90072f654d047389192b,
   "/components/WebsiteTextPageCell#WebsiteTextPageCell": WebsiteTextPageCell_7b707e9f0094bda33bcbfb37defa5817,
   "/components/WebsiteTextFields#WebsiteTextFields": WebsiteTextFields_fad1b0f1b34cb78abebdb565ee278802,
