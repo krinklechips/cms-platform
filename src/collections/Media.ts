@@ -4,6 +4,7 @@ import { getHostTenant } from '../lib/host-scope'
 import { resolveMediaTenant } from '../lib/media-validation'
 import { isUploadFolder } from '../lib/media-folders'
 import { createMediaFolder, mediaFolderCatalog } from '../lib/media-folder-catalog'
+import { altTextAdmin } from '../lib/alt-text-help'
 
 /**
  * Media — tenant-scoped uploads stored in Cloudflare R2 (cms-platform bucket).
@@ -118,6 +119,7 @@ export const Media: CollectionConfig = {
     {
       name: 'alt',
       type: 'text',
+      admin: altTextAdmin,
       required: true,
       localized: true,
     },

@@ -246,6 +246,13 @@ body:has(.cms-tenant-nav) {
   }
   // Branding is outside the template now; preserve the tenant link gutter independently.
   .nav__link { padding-inline-start: 10px; }
+  .nav__link.cms-nav-standalone {
+    display: block;
+    margin: 0 0 6px;
+    padding: 10px;
+    font-size: 14px;
+    font-weight: 600;
+  }
   button.nav__link {
     display: block;
     width: 100%;
@@ -863,4 +870,56 @@ body:has(.cms-hq-nav) .collection-list--tenants {
     dd { margin: 0; font-variant-numeric: tabular-nums; }
   }
   &__total { font-weight: 650; }
+}
+
+.cms-alt-text-label {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-block-end: 4px;
+
+  > .field-label {
+    margin: 0;
+    padding: 0;
+  }
+
+  > button {
+    display: grid;
+    place-items: center;
+    min-inline-size: 24px;
+    min-block-size: 24px;
+    padding: 0;
+    border: 1px solid var(--theme-elevation-300);
+    border-radius: 50%;
+    background: var(--theme-elevation-50);
+    color: var(--theme-elevation-800);
+    font: inherit;
+    font-size: 12px;
+    line-height: 1;
+    cursor: help;
+
+    &:focus-visible {
+      outline: 2px solid var(--theme-elevation-800);
+      outline-offset: 2px;
+    }
+  }
+
+  > [role='tooltip'] {
+    position: absolute;
+    z-index: 5;
+    inset-block-start: 100%;
+    inset-inline-start: 0;
+    inline-size: max-content;
+    max-inline-size: min(22rem, 100%);
+    box-sizing: border-box;
+    padding: 10px 12px;
+    border: 1px solid var(--theme-elevation-200);
+    border-radius: 6px;
+    background: var(--theme-elevation-50);
+    color: var(--theme-text);
+    font-size: 13px;
+    line-height: 1.45;
+  }
 }

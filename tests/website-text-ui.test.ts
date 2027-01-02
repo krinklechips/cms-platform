@@ -7,7 +7,7 @@ import ts from 'typescript'
 
 const { Window } = await import('happy-dom')
 const window = new Window({ url:'https://cms.example.test/admin' })
-Object.assign(globalThis, {window,document:window.document,HTMLElement:window.HTMLElement,IS_REACT_ACT_ENVIRONMENT:true})
+Object.assign(globalThis, {window,document:window.document,HTMLElement:window.HTMLElement,KeyboardEvent:window.KeyboardEvent,IS_REACT_ACT_ENVIRONMENT:true})
 const { createRoot } = await import('react-dom/client')
 const container = document.createElement('div')
 document.body.append(container)
@@ -20,26 +20,32 @@ const writes: Record<string,unknown>[] = []
 const output: { WebsiteTextFields?: React.ComponentType<{path:string}> } = {}
 const source = new URL('../src/components/WebsiteTextFields.tsx',import.meta.url)
 const require = createRequire(source)
-const compiled = ts.transpileModule(readFileSync(source,'utf8'), {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText
+const compile = (file: URL) => ts.transpileModule(readFileSync(file,'utf8'), {compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText
 const ui = {
   useFormFields: () => page,
   useDocumentInfo: () => ({id}),
   useLocale: () => ({code:locale,label:locale}),
   useField: () => ({value,setValue:(next:Record<string,unknown>) => {value=next;writes.push(next)},formInitializing:initializing}),
-  TextareaInput: ({path,label,value,onChange,readOnly}: {path:string;label:string;value:string;onChange:React.ChangeEventHandler<HTMLTextAreaElement>;readOnly?:boolean}) =>
-    React.createElement('label',null,label,React.createElement('textarea',{id:path,value,onChange,readOnly})),
+  FieldLabel: ({htmlFor, label}: {htmlFor:string;label:string}) => React.createElement('label', {htmlFor}, label),
+  TextInput: () => null,
+  TextareaInput: ({path,label,Label,value,onChange,readOnly}: {path:string;label:string;Label?:React.ReactNode;value:string;onChange:React.ChangeEventHandler<HTMLTextAreaElement>;readOnly?:boolean}) =>
+    React.createElement('div', null, Label ?? React.createElement('label', {htmlFor:path}, label),
+      React.createElement('textarea', {id:Label ? `field-${path}` : path, value, onChange, readOnly})),
 }
 let warrantyProps: { value: unknown; onChange(value: unknown): void; readOnly?: boolean } | undefined
+const help: Record<string, unknown> = {}
 const load = (name: string) => {
   if (name === '@payloadcms/ui') return ui
   if (name === './WarrantyTermsFields') return { WarrantyTermsFields: (props: typeof warrantyProps) => {
     warrantyProps = props
     return null
   } }
+  if (name === './AltTextHelp') return help
   if (name === './ImageUrlPreview') return { WebsiteTextImagePicker: () => null }
   return require(name)
 }
-new Function('require','module','exports',compiled)(load,{exports:output},output)
+new Function('require','module','exports',compile(new URL('./AltTextHelp.tsx',source)))(load,{exports:help},help)
+new Function('require','module','exports',compile(source))(load,{exports:output},output)
 const render = () => act(() => root.render(React.createElement(output.WebsiteTextFields!,{path:'copy'})))
 const reset = async () => {
   await act(() => root.render(null))
@@ -126,5 +132,31 @@ test('Pricing copy follows the public page order and keeps every existing field'
   const { websiteTextPage } = require('../lib/website-text')
   const expected = websiteTextPage('pricing').fields.map(({ key }: { key: string }) => 'copy-' + key.replaceAll('.', '-'))
   assert.deepEqual(Array.from(container.querySelectorAll('textarea')).map(field => field.id).sort(), expected.sort())
+  assert.equal(writes.length, 0)
+})
+
+test('Website Text shows alt text help on the social sharing image description', async () => {
+  await reset()
+  id = 42
+  page = 'site-settings'
+  await render()
+
+  const fieldId = 'field-copy-siteSettings-metadataImageAlt'
+  const label = container.querySelector(`label[for="${fieldId}"]`)
+  assert.match(label?.textContent ?? '', /Default social sharing image alt text/)
+  const button = label?.parentElement?.querySelector('button')
+  assert.ok(button)
+  const tooltip = button.parentElement?.querySelector<HTMLElement>('[role="tooltip"]')
+  assert.ok(tooltip)
+  assert.equal(tooltip.id, button.getAttribute('aria-describedby'))
+  assert.equal(tooltip.hidden, true)
+  assert.match(tooltip.textContent ?? '', /screen readers/)
+  assert.equal(container.querySelectorAll('button[aria-label="About alt text"]').length, 1)
+
+  await act(() => button.focus())
+  assert.equal(tooltip.hidden, false)
+  await act(() => { button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+  assert.equal(tooltip.hidden, true)
+  assert.equal(window.document.activeElement, button)
   assert.equal(writes.length, 0)
 })

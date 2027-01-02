@@ -1,4 +1,4 @@
-import type { NavigationGroup } from './navigation-state'
+import { legalPages, legalPagesList, type NavigationGroup } from './navigation-state'
 import { isSharedWebsiteTextPage, websiteTextPage } from './website-text'
 
 const shortcutGroups = [
@@ -6,13 +6,7 @@ const shortcutGroups = [
     { page: 'pricing', label: 'Pricing text' },
     { page: 'warranty', label: 'Warranty' },
   ] },
-  { label: 'Legal Pages', pages: [
-    { page: 'privacy-policy', label: 'Privacy Policy' },
-    { page: 'terms-of-service', label: 'Terms of Service' },
-    { page: 'cookie-policy', label: 'Cookie Policy' },
-    { page: 'disclaimer', label: 'Disclaimer' },
-    { page: 'booking-policy', label: 'Booking & Cancellation Policy' },
-  ] },
+  { label: 'Legal Pages', pages: legalPages },
   { label: 'Website Text', pages: [
     { page: 'site-settings', label: 'Shared images and contact links' },
     { page: 'consent', label: 'Cookie Consent Banner' },
@@ -95,6 +89,21 @@ export function withPageEditingLinks(groups: NavigationGroup[], adminRoute = '/a
     }
   }
   return result
+}
+
+export function withRoomchangLegalPages(groups: NavigationGroup[], adminRoute = '/admin'): NavigationGroup[] {
+  const shortcutIds = new Set(legalPages.map(({ page }) => `nav-website-text-${page}`))
+  return groups.map(group => {
+    if (group.label !== 'Legal Pages' || !group.items.some(({ id }) => shortcutIds.has(id))) return group
+    const query = new URLSearchParams({ contentPage: legalPagesList, locale: 'en' })
+    legalPages.forEach(({ page }, index) => query.set(`where[page][in][${index}]`, page))
+    const remainingItems = group.items.filter(({ id }) => !shortcutIds.has(id))
+    return {
+      ...group,
+      standalone: remainingItems.length === 0 ? true : undefined,
+      items: [{ id: 'nav-website-text-legal-pages', label: group.label, href: `${listPath(adminRoute)}?${query}` }, ...remainingItems],
+    }
+  })
 }
 
 /** Roomchang gets a single entry point while native collection URLs remain available. */

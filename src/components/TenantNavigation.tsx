@@ -18,6 +18,9 @@ export const TenantNavigation = ({ groups, footer, environment }: {
   const locale = searchParams.get('locale')
   const { navOpen, navRef, hydrated, shouldAnimate, setNavOpen } = useNav()
   const isActive = (href: string) => isNavigationItemActive(pathname, href, search)
+  const closeMobileSidebar = () => {
+    if (window.matchMedia('(max-width: 1024px)').matches) setNavOpen(false)
+  }
   return (
     <aside id="cms-tenant-navigation" className={`nav cms-tenant-nav${navOpen ? ' nav--nav-open' : ''}${hydrated ? ' nav--nav-hydrated' : ''}${shouldAnimate ? ' nav--nav-animate' : ''}`} inert={!navOpen || undefined}>
       <div className="nav__scroll" ref={navRef}>
@@ -26,6 +29,18 @@ export const TenantNavigation = ({ groups, footer, environment }: {
           <Link className="cms-overview-link" href="/admin" prefetch={false} aria-current={pathname === '/admin' ? 'page' : undefined}>Overview</Link>
           {groups.map((group) => {
             const active = group.items.some((item) => isActive(item.href))
+            const [firstItem] = group.items
+            if (group.standalone && firstItem) {
+              return <Link
+                key={firstItem.id}
+                id={firstItem.id}
+                className={`nav__link cms-nav-standalone${active ? ' cms-nav-link--active' : ''}`}
+                href={firstItem.href}
+                prefetch={false}
+                aria-current={active ? 'page' : undefined}
+                onClick={closeMobileSidebar}
+              >{firstItem.label}</Link>
+            }
             return (
               <details className="cms-nav-group" key={`${group.label}:${active}`} open={active || undefined}>
                 <summary>{group.label}<ChevronIcon /></summary>
@@ -37,9 +52,6 @@ export const TenantNavigation = ({ groups, footer, environment }: {
                       id: item.id,
                       className: `nav__link${activeItem ? ' cms-nav-link--active' : ''}`,
                       'aria-current': activeItem ? 'page' as const : undefined,
-                    }
-                    const closeMobileSidebar = () => {
-                      if (window.matchMedia('(max-width: 1024px)').matches) setNavOpen(false)
                     }
                     if (target?.pathname === pathname) {
                       if (locale) target.searchParams.set('locale', locale)
