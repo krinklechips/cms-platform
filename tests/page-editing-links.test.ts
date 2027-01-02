@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { getWebsiteTextListHref, getWebsiteTextRecordHref, formatWebsiteTextDocURL, withPageEditingLinks } from '../src/lib/page-editing-links'
+import { getWebsiteTextListHref, getWebsiteTextRecordHref, formatWebsiteTextDocURL, withPageEditingLinks, withRoomchangLegalPages } from '../src/lib/page-editing-links'
 import { isNavigationItemActive } from '../src/lib/navigation-state'
 
 const groups = [
@@ -39,6 +39,39 @@ test('sidebar pricing retains the active locale while every shared page forces E
     assert.equal(url.searchParams.get('locale'), url.searchParams.get('contentPage') === 'pricing' ? 'kh' : 'en')
   }
   assert.deepEqual(withPageEditingLinks(result, '/manage', 'kh'), result)
+})
+test('Roomchang has one English Legal Pages link backed by the existing collection', () => {
+  const original = withPageEditingLinks(groups, '/manage', 'kh')
+  const roomchang = withRoomchangLegalPages(original, '/manage')
+  const legal = roomchang.find(({ label }) => label === 'Legal Pages')
+  assert.equal(legal?.standalone, true)
+  assert.deepEqual(legal?.items.map(({ label }) => label), ['Legal Pages'])
+  const link = new URL(legal!.items[0].href, 'https://cms.invalid')
+  assert.equal(link.pathname, '/manage/collections/website-text')
+  assert.equal(link.searchParams.get('locale'), 'en')
+  assert.equal(link.searchParams.get('contentPage'), 'legal-pages')
+  assert.deepEqual([...link.searchParams].filter(([key]) => key.startsWith('where[page][in]')), [
+    ['where[page][in][0]', 'privacy-policy'],
+    ['where[page][in][1]', 'terms-of-service'],
+    ['where[page][in][2]', 'cookie-policy'],
+    ['where[page][in][3]', 'disclaimer'],
+    ['where[page][in][4]', 'booking-policy'],
+  ])
+  assert.equal(original.find(({ label }) => label === 'Legal Pages')?.items.length, 5)
+  assert.deepEqual(roomchang.filter(({ label }) => label !== 'Legal Pages'), original.filter(({ label }) => label !== 'Legal Pages'))
+  const hidden = groups.filter(group => group.label !== 'Website Text')
+  assert.deepEqual(withRoomchangLegalPages(withPageEditingLinks(hidden)), hidden)
+})
+test('Legal Pages is active on the combined list, existing policy links and policy editors', () => {
+  const legal = withRoomchangLegalPages(withPageEditingLinks(groups)).find(({ label }) => label === 'Legal Pages')!.items[0].href
+  const list = '/admin/collections/website-text'
+  for (const href of [legal, getWebsiteTextListHref('privacy-policy'), getWebsiteTextRecordHref('terms-of-service', 3)]) {
+    const current = new URL(href, 'https://cms.invalid')
+    assert.equal(isNavigationItemActive(current.pathname, legal, current.search), true)
+    assert.equal(isNavigationItemActive(current.pathname, list, current.search), false)
+  }
+  assert.equal(isNavigationItemActive(list, legal), false)
+  assert.equal(isNavigationItemActive(`${list}/11`, legal, 'contentPage=pricing'), false)
 })
 test('only the relevant text shortcut is active, with the all-text list as fallback', () => {
   const all = '/admin/collections/website-text'

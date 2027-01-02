@@ -246,6 +246,13 @@ body:has(.cms-tenant-nav) {
   }
   // Branding is outside the template now; preserve the tenant link gutter independently.
   .nav__link { padding-inline-start: 10px; }
+  .nav__link.cms-nav-standalone {
+    display: block;
+    margin: 0 0 6px;
+    padding: 10px;
+    font-size: 14px;
+    font-weight: 600;
+  }
   button.nav__link {
     display: block;
     width: 100%;

@@ -10,7 +10,7 @@ import { getTenantByHost, normalizeHost, type TenantBranding } from '@/lib/get-t
 import { TenantNavigation, type TenantNavigationGroup } from './TenantNavigation'
 import { PlatformBackLink } from './PlatformBackLink'
 import { withStatPageLinks } from '@/lib/stat-pages'
-import { withPageEditingLinks, withRoomchangPricingEditor } from '@/lib/page-editing-links'
+import { withPageEditingLinks, withRoomchangLegalPages, withRoomchangPricingEditor } from '@/lib/page-editing-links'
 import { dentalCollections, getDentalWorkspace } from '@/lib/dental-workspaces'
 import { isCollectionEntitled } from '@/lib/content-collections'
 import { getMeanpackWorkspace, hasWorkspaceMembership, meanpackNavigation } from '@/lib/meanpack-workspace'
@@ -97,7 +97,7 @@ export const PlatformNav: React.FC<NavServerProps> = async (props) => {
       ? await readWorkspaceSeoPlan(props.payload, tenant, props.user as TypedUser | undefined, props.req?.headers)
       : null
     const pageGroups = tenant?.slug === 'roomchang'
-      ? withRoomchangPricingEditor(tenantGroups, adminRoute, props.locale?.code)
+      ? withRoomchangLegalPages(withRoomchangPricingEditor(tenantGroups, adminRoute, props.locale?.code), adminRoute)
       : tenantGroups
     return <TenantNavigation groups={seoPlan ? [...pageGroups, {
       label: 'SEO',
