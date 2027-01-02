@@ -99,3 +99,15 @@ test('formatting keeps editor context even with the page column hidden or prefer
   assert.equal(formatWebsiteTextDocURL({ ...args, viewType: 'trash' }), args.defaultURL)
   assert.deepEqual(doc, { id: 11, page: 'pricing' })
 })
+
+
+test('Announcement opens its own English list in Roomchang only', () => {
+  const roomchang = withPageEditingLinks(groups, '/admin', 'kh', 'roomchang')
+  const match = roomchang.find(group => group.label === 'Website Text')?.items.filter(item => item.label === 'Announcement')
+  assert.deepEqual(match, [{ id: 'nav-website-text-announcement', label: 'Announcement', href: getWebsiteTextListHref('announcement') }])
+  const url = new URL(match![0].href, 'https://cms.invalid')
+  assert.equal(url.searchParams.get('where[page][equals]'), 'announcement')
+  assert.equal(url.searchParams.get('locale'), 'en')
+  assert.equal(getWebsiteTextRecordHref('announcement', 11, '/admin', 'cn'), '/admin/collections/website-text/11?contentPage=announcement&locale=en')
+  assert.equal(withPageEditingLinks(groups, '/admin', 'kh', 'macadent').some(group => group.items.some(item => item.label === 'Announcement')), false)
+})

@@ -28,6 +28,9 @@ const ui = {
   useField: () => ({value,setValue:(next:Record<string,unknown>) => {value=next;writes.push(next)},formInitializing:initializing}),
   FieldLabel: ({htmlFor, label}: {htmlFor:string;label:string}) => React.createElement('label', {htmlFor}, label),
   TextInput: () => null,
+  CheckboxInput: ({ id, label, checked, onToggle, readOnly }: { id: string; label: string; checked: boolean; onToggle: React.ChangeEventHandler<HTMLInputElement>; readOnly?: boolean }) =>
+    React.createElement('label', { htmlFor: id }, label,
+      React.createElement('input', { id, type: 'checkbox', checked, onChange: onToggle, disabled: readOnly })),
   TextareaInput: ({path,label,Label,value,onChange,readOnly}: {path:string;label:string;Label?:React.ReactNode;value:string;onChange:React.ChangeEventHandler<HTMLTextAreaElement>;readOnly?:boolean}) =>
     React.createElement('div', null, Label ?? React.createElement('label', {htmlFor:path}, label),
       React.createElement('textarea', {id:Label ? `field-${path}` : path, value, onChange, readOnly})),
@@ -159,4 +162,27 @@ test('Website Text shows alt text help on the social sharing image description',
   assert.equal(tooltip.hidden, true)
   assert.equal(window.document.activeElement, button)
   assert.equal(writes.length, 0)
+})
+
+
+test('Announcement toggle defaults to off and preserves the image and alt text when switched off', async () => {
+  await reset()
+  page = 'announcement'
+  id = 35
+  const image = '/images/announcement.png'
+  value = { 'announcement.imageUrl': image, 'announcement.imageAlt': 'Happy New Year from Roomchang' }
+  await render()
+  const toggle = container.querySelector<HTMLInputElement>('input[type=checkbox]')
+  assert.ok(toggle)
+  assert.equal(toggle.checked, false)
+  assert.match(toggle.closest('label')?.textContent ?? '', /Show announcement/)
+  assert.equal(container.querySelectorAll('button[aria-label="About alt text"]').length, 1)
+  await act(() => toggle.click())
+  assert.equal(value['announcement.enabled'], 'true')
+  await render()
+  await act(() => toggle.click())
+  assert.deepEqual(value, { 'announcement.imageUrl': image, 'announcement.imageAlt': 'Happy New Year from Roomchang', 'announcement.enabled': 'false' })
+  locale = 'kh'
+  await render()
+  assert.equal(toggle.disabled, true)
 })

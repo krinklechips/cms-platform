@@ -1,7 +1,7 @@
 'use client'
 
 import React, { useEffect, useRef } from 'react'
-import { TextInput, TextareaInput, useDocumentInfo, useField, useFormFields, useLocale } from '@payloadcms/ui'
+import { CheckboxInput, TextInput, TextareaInput, useDocumentInfo, useField, useFormFields, useLocale } from '@payloadcms/ui'
 import type { JSONFieldClientComponent } from 'payload'
 import { websiteTextDefault, websiteTextPage, type WebsiteTextField } from '../lib/website-text'
 import { isWebsiteTextUrl } from '../lib/website-text-urls'
@@ -78,6 +78,11 @@ export const WebsiteTextFields: JSONFieldClientComponent = ({ path, readOnly }) 
     }
     const current = typeof stored === 'string' ? stored : websiteTextDefault(field, definition.shared ? 'en' : localeCode)
     const label = `${field.label} — ${displayedLocale}`
+    if (field.kind === 'toggle') {
+      return <CheckboxInput key={field.key} id={fieldPath} label={field.label}
+        checked={current === 'true'} readOnly={inputReadOnly}
+        onToggle={event => onChange(field.key, event.target.checked ? 'true' : 'false')} />
+    }
     if (field.kind === 'link' || field.kind === 'image') {
       const image = field.kind === 'image'
       return (
@@ -95,7 +100,8 @@ export const WebsiteTextFields: JSONFieldClientComponent = ({ path, readOnly }) 
     }
     return <TextareaInput key={field.key} path={fieldPath} label={label}
       Label={altTextKey.test(field.key) ? (
-        <AltTextLabel label={label} path={fieldPath} hasPlaceholders={field.key.endsWith('.altPattern')} />
+        <AltTextLabel label={label} path={fieldPath} hasPlaceholders={field.key.endsWith('.altPattern')}
+          required={field.key === 'announcement.imageAlt' && value?.['announcement.enabled'] === 'true'} />
       ) : undefined}
       value={current} rows={field.english.length > 160 ? 5 : 2}
       readOnly={inputReadOnly}

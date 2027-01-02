@@ -13,7 +13,8 @@ const shortcutGroups = [
   ] },
 ]
 
-const shortcutPages = new Set(shortcutGroups.flatMap(({ pages }) => pages.map(({ page }) => page)))
+const announcementShortcut = { page: 'announcement', label: 'Announcement' }
+const shortcutPages = new Set([announcementShortcut.page, ...shortcutGroups.flatMap(({ pages }) => pages.map(({ page }) => page))])
 const listPath = (adminRoute: string) => `${adminRoute.replace(/\/$/, '')}/collections/website-text`
 const supportedLocale = (locale: unknown) => locale === 'en' || locale === 'kh' || locale === 'cn' ? locale : undefined
 const editingLocale = (page: string, locale: unknown) => isSharedWebsiteTextPage(page) ? 'en' : supportedLocale(locale)
@@ -69,7 +70,7 @@ export function formatWebsiteTextDocURL({ defaultURL, doc, req, viewType }: Form
   return getWebsiteTextRecordHref(page.page, doc.id, adminRoute, locale)
 }
 
-export function withPageEditingLinks(groups: NavigationGroup[], adminRoute = '/admin', locale?: unknown): NavigationGroup[] {
+export function withPageEditingLinks(groups: NavigationGroup[], adminRoute = '/admin', locale?: unknown, tenant?: string): NavigationGroup[] {
   // The collection item has already passed Payload's visibility and read checks.
   const websiteTextGroup = groups.find(({ items }) => items.some(({ id }) => id === 'nav-website-text'))
   if (!websiteTextGroup) return groups
@@ -78,7 +79,9 @@ export function withPageEditingLinks(groups: NavigationGroup[], adminRoute = '/a
   for (const shortcutGroup of shortcutGroups) {
     const label = shortcutGroup.label === 'Website Text' ? websiteTextGroup.label : shortcutGroup.label
     const index = result.findIndex((group) => group.label === label)
-    const shortcuts = shortcutGroup.pages.map(({ page, label }) => ({
+    const pages = shortcutGroup.label === 'Website Text' && tenant === 'roomchang'
+      ? [...shortcutGroup.pages, announcementShortcut] : shortcutGroup.pages
+    const shortcuts = pages.map(({ page, label }) => ({
       id: `nav-website-text-${page}`, label, href: getWebsiteTextListHref(page, adminRoute, locale),
     }))
     if (index === -1) {

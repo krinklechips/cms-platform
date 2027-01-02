@@ -90,3 +90,21 @@ test('validates Chinese pricing counts against the current locale and compatible
   assert.equal(typeof validate('合计 {count, number} 项疗程', 'cn'), 'string')
   assert.equal(typeof validate('合计 {count} 项疗程', 'en'), 'string')
 })
+
+
+test('Announcement is disabled by default and requires a trusted image and description when enabled', async () => {
+  const { validateWebsiteCopy, websiteTextPage } = await import('../src/lib/website-text')
+  const page = websiteTextPage('announcement')
+  assert.equal(page?.shared, true)
+  assert.equal(page?.path, '/')
+  assert.equal(page?.fields.find(field => field.key === 'announcement.enabled')?.english, 'false')
+  const disabled = { 'announcement.enabled': 'false', 'announcement.imageUrl': '', 'announcement.imageAlt': '' }
+  const withImage = { ...disabled, 'announcement.enabled': 'true', 'announcement.imageUrl': '/images/announcement.png' }
+  assert.equal(validateWebsiteCopy('announcement', disabled), true)
+  assert.equal(validateWebsiteCopy('announcement', { ...withImage, 'announcement.imageAlt': 'Happy New Year from Roomchang' }), true)
+  assert.match(String(validateWebsiteCopy('announcement', { ...disabled, 'announcement.enabled': 'true' })), /Choose an announcement image/)
+  assert.match(String(validateWebsiteCopy('announcement', { ...withImage, 'announcement.imageAlt': '   ' })), /Enter alt text/)
+  assert.match(String(validateWebsiteCopy('announcement', { ...disabled, 'announcement.imageUrl': 'https://outside.example/banner.png' })), /supported Roomchang HTTPS image URL/)
+  assert.match(String(validateWebsiteCopy('announcement', { ...disabled, 'announcement.enabled': 'yes' })), /choose on or off/)
+  assert.match(String(validateWebsiteCopy('announcement', { ...disabled, 'announcement.enabled': true })), /Invalid text field/)
+})

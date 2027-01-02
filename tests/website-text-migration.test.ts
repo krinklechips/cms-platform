@@ -93,3 +93,14 @@ test('PostgreSQL adds only new text storage and retains old published, locale an
     }
   }finally{await cms?.destroy();await nativePool?.end();await pool?.end();if(running)run('pg_ctl',['-D',path.join(dir,'cluster'),'-m','immediate','-w','stop']);await rm(dir,{recursive:true,force:true})}
 })
+
+
+test('the Announcement migration adds only the page choice to current and versioned website text', () => {
+  const previous = JSON.parse(readFileSync(new URL('../src/migrations/20261231_101650_technology_menu.json', import.meta.url), 'utf8'))
+  const current = JSON.parse(readFileSync(new URL('../src/migrations/20270102_081000_roomchang_announcement.json', import.meta.url), 'utf8'))
+  assert.equal(current.prevId, previous.id)
+  for (const key of ['public.enum_website_text_page', 'public.enum__website_text_v_version_page']) {
+    assert.equal(current.enums[key].values.pop(), 'announcement')
+  }
+  assert.deepEqual({ ...current, id: previous.id, prevId: previous.prevId }, previous)
+})

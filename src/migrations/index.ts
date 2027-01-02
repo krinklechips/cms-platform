@@ -35,6 +35,7 @@ import * as migration_20261214_045844_dental_website_content from './20261214_04
 import * as migration_20261216_023000_preferred_doctor_visibility from './20261216_023000_preferred_doctor_visibility';
 import * as migration_20261230_064254_doctor_departments from './20261230_064254_doctor_departments';
 import * as migration_20261231_101650_technology_menu from './20261231_101650_technology_menu';
+import * as migration_20270102_081000_roomchang_announcement from './20270102_081000_roomchang_announcement';
 
 export const migrations = [
   {
@@ -221,5 +222,10 @@ export const migrations = [
     up: migration_20261231_101650_technology_menu.up,
     down: migration_20261231_101650_technology_menu.down,
     name: '20261231_101650_technology_menu'
+  },
+  {
+    up: migration_20270102_081000_roomchang_announcement.up,
+    down: migration_20270102_081000_roomchang_announcement.down,
+    name: '20270102_081000_roomchang_announcement',
   },
 ];
