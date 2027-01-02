@@ -30,6 +30,10 @@ test('native Website Text preserves other locale drafts, old editorial records a
     const oldSnapshot = async () => ({parent:await payload.db.findOne({collection:'homepage',where:{id:{equals:old.id}}}),
       versions:await payload.db.findVersions({collection:'homepage',pagination:false,sort:'id',where:{parent:{equals:old.id}}})})
     const beforeOld = await oldSnapshot()
+    await assert.rejects(() => payload.create({
+      collection: 'website-text', locale: 'en', user, overrideAccess: false, draft: true,
+      data: { tenant: tenant.id, page: 'announcement', copy: {}, _status: 'draft' },
+    }), { status: 403 }, 'A non-Roomchang editor cannot create an announcement for their workspace')
     const initial = (locale:string) => ({'footer.tagline':`${locale} original`,'footer.copyright':'© {year} Roomchang'})
     const created = await payload.create({collection:'website-text',locale:'en',user,overrideAccess:false,
       data:{tenant:tenant.id,page:'footer',copy:initial('en'),_status:'published'}})

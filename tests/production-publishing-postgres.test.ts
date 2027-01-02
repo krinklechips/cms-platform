@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import net from 'node:net'
 import os from 'node:os'
@@ -78,10 +78,10 @@ test('isolated PostgreSQL release migration preserves all tables and native prev
         await client.query('COMMIT')
       } catch (error) { await client.query('ROLLBACK'); throw error } finally { client.release() }
       const current = await enums()
-      const { websiteTextPages } = await import('../src/lib/website-text')
+      const snapshot = JSON.parse(readFileSync(new URL('../src/migrations/20261203_032014_roomchang_editing_pages.json', import.meta.url), 'utf8'))
       for (const name of ['enum_website_text_page', 'enum__website_text_v_version_page']) {
         assert.equal(oldEnums.filter(row => row.typname === name).length, 23)
-        assert.deepEqual(current.filter(row => row.typname === name).map(row => row.enumlabel), websiteTextPages.map(page => page.page))
+        assert.deepEqual(current.filter(row => row.typname === name).map(row => row.enumlabel), snapshot.enums[`public.${name}`].values)
       }
       for (const table of tables) assert.deepEqual((await pool!.query(`SELECT * FROM "${table}" ORDER BY id`)).rows, before.get(table), `${table} must be preserved by enum-only migration`)
       await assert.rejects(() => migration.down({ db: drizzle(pool!) } as never), /retained/)
@@ -132,6 +132,31 @@ test('isolated PostgreSQL release migration preserves all tables and native prev
       assert.deepEqual((await database.query('SELECT show_in_technology_menu FROM technology WHERE id=$1', [pageId])).rows, [{ show_in_technology_menu: false }])
       assert.deepEqual((await database.query('SELECT version_show_in_technology_menu FROM _technology_v WHERE id=$1', [versionId])).rows, [{ version_show_in_technology_menu: false }])
       await assert.rejects(() => menu.down(args), /retained/)
+    })
+    await t.test('Announcement migration extends both page enums and preserves existing Website Text and release rows', async () => {
+      const migration = migrations.find(item => item.name.endsWith('_roomchang_announcement'))!
+      assert.ok(migration)
+      const database = pool!
+      const args = { db: drizzle(database) } as never
+      const tenantId = (await database.query("SELECT id FROM tenants WHERE slug='roomchang'")).rows[0].id
+      const parentId = (await database.query("INSERT INTO website_text(tenant_id,page,_status) VALUES($1,'site-settings','published') RETURNING id", [tenantId])).rows[0].id
+      const versionId = (await database.query("INSERT INTO _website_text_v(parent_id,version_tenant_id,version_page,version__status,latest) VALUES($1,$2,'site-settings','draft',true) RETURNING id", [parentId, tenantId])).rows[0].id
+      await database.query("INSERT INTO website_text_locales(_parent_id,_locale,copy) VALUES($1,'en',$2)", [parentId, { 'siteSettings.footerPhoneUrl': 'tel:+85569811338' }])
+      await database.query("INSERT INTO _website_text_v_locales(_parent_id,_locale,version_copy) VALUES($1,'en',$2)", [versionId, { 'siteSettings.footerPhoneUrl': 'tel:+85511222333' }])
+      const tables = ['website_text', 'website_text_locales', '_website_text_v', '_website_text_v_locales', 'production_releases']
+      const records = () => Promise.all(tables.map(table => database.query(`SELECT * FROM "${table}" ORDER BY id`).then(result => result.rows)))
+      const enumValues = async () => (await database.query(`SELECT
+        enum_range(NULL::public.enum_website_text_page)::text[] AS page,
+        enum_range(NULL::public.enum__website_text_v_version_page)::text[] AS version_page`)).rows[0]
+      const before = await records()
+      const beforeValues = await enumValues()
+      await migration.up(args)
+      assert.deepEqual(await records(), before)
+      assert.deepEqual(await enumValues(), {
+        page: [...beforeValues.page, 'announcement'],
+        version_page: [...beforeValues.version_page, 'announcement'],
+      })
+      await assert.rejects(() => migration.down(args), /retained/)
     })
     // The native race uses a second empty owned database, leaving migration preservation evidence intact.
     await pool.query('CREATE DATABASE production_race_fixture')

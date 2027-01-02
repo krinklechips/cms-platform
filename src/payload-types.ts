@@ -1647,7 +1647,8 @@ export interface WebsiteText {
     | 'booking-policy'
     | 'consent'
     | 'site-settings'
-    | 'warranty';
+    | 'warranty'
+    | 'announcement';
   copy?:
     | {
         [k: string]: unknown;

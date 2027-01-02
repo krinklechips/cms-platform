@@ -1,4 +1,5 @@
-import { ValidationError, type CollectionConfig } from 'payload'
+import { Forbidden, ValidationError, type CollectionConfig } from 'payload'
+import { resolveMediaTenant } from '../lib/media-validation'
 import { formatWebsiteTextDocURL } from '../lib/page-editing-links'
 import { validateWebsiteCopy, websiteTextPage, websiteTextPages } from '../lib/website-text'
 
@@ -40,6 +41,12 @@ export const WebsiteText: CollectionConfig = {
       if (definition.page === 'warranty' && data?._status === 'published' &&
           (!copy || !Object.hasOwn(copy, 'warranty.terms'))) {
         throw new ValidationError({ errors: [{ path: 'copy', message: 'Enter the warranty terms or mark them unavailable before publishing.' }] })
+      }
+      return data
+    }, async ({ data, originalDoc, req }) => {
+      if ((data?.page ?? originalDoc?.page) === 'announcement') {
+        const tenant = await resolveMediaTenant(data?.tenant ?? originalDoc?.tenant, req).catch(() => null)
+        if (tenant?.slug !== 'roomchang') throw new Forbidden(req.t)
       }
       return data
     }],

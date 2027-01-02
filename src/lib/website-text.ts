@@ -8,7 +8,7 @@ export type WebsiteTextField = {
   key: string
   label: string
   english: string
-  kind?: 'text' | 'image' | 'link' | 'warranty'
+  kind?: 'text' | 'image' | 'link' | 'toggle' | 'warranty'
   schemes?: string[]
   defaults?: Record<WebsiteTextLocale, string>
 }
@@ -49,7 +49,12 @@ export const validateWebsiteCopy = (page: unknown, copy: unknown, locale = 'en')
       continue
     }
     if (typeof value !== 'string' || value.length > 20000) return `Invalid text field: ${key}`
+    if (field.kind === 'toggle') {
+      if (value !== 'true' && value !== 'false') return `${field.label}: choose on or off.`
+      continue
+    }
     if (field.kind === 'link' || field.kind === 'image') {
+      if (key === 'announcement.imageUrl' && value === '') continue
       if (!isWebsiteTextUrl(value, field.schemes ?? [], field.kind === 'image')) {
         return field.kind === 'image'
           ? `${field.label}: enter a supported Roomchang HTTPS image URL or a website-relative image path.`
@@ -66,6 +71,14 @@ export const validateWebsiteCopy = (page: unknown, copy: unknown, locale = 'en')
       if (!matchesLegacy && !matchesLocalized) return `${field.label}: keep the original message placeholders.`
     } catch {
       return `${field.label}: invalid message formatting.`
+    }
+  }
+  if (definition.page === 'announcement') {
+    const announcement = copy as Record<string, unknown>
+    if (announcement['announcement.enabled'] === 'true') {
+      if (!announcement['announcement.imageUrl']) return 'Choose an announcement image before turning it on.'
+      const alt = announcement['announcement.imageAlt']
+      if (typeof alt !== 'string' || !alt.trim()) return 'Enter alt text before turning on the announcement.'
     }
   }
   return true
