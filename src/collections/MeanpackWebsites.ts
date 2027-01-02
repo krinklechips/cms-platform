@@ -8,6 +8,9 @@ import { MEANPACK_SECTIONS, meanpackPageFieldClass, type MeanpackPageKey, type M
 const text = (name: string, localized = false): TextField => ({ name, type: 'text', localized })
 const description: Field = { name: 'description', type: 'textarea', localized: true }
 const image = (name: string, required = true): UploadField => ({ name, type: 'upload', relationTo: 'media', required })
+const cropFieldHelp = (help: string) => ({
+  components: { Label: { path: '/components/MeanpackCropFieldLabel#MeanpackCropFieldLabel', clientProps: { help } } },
+})
 const listAdmin = { initCollapsed: true, components: { RowLabel: '/components/MeanpackRowLabel#MeanpackRowLabel' } }
 const list = (name: string, fields: Field[]): ArrayField => ({ name, type: 'array', fields, admin: listAdmin,
   validate: async (value, options) => {
@@ -111,8 +114,13 @@ export const MeanpackWebsites: CollectionConfig = {
       ], 'Photos, films, chapter order and Gallery visibility are shared across languages. Translate captions and linked image alternative text for each language.'),
       businessTab('crops', [{ ...list('products', [slug, text('name', true), text('summary', true), description,
         { name: 'image', type: 'upload', relationTo: 'media', required: true },
-        { name: 'featured', type: 'checkbox', defaultValue: false }, text('featuredNote', true),
-        { name: 'published', label: 'Show this crop on the website', type: 'checkbox', defaultValue: true }]), labels: { singular: 'Crop', plural: 'Crops' } }],
+        { name: 'featured', type: 'checkbox', defaultValue: false,
+          admin: cropFieldHelp('Include this crop in Featured crops on the homepage. This setting applies to all languages.') },
+        { ...text('featuredNote', true),
+          admin: cropFieldHelp('Short label above the featured crop’s name on the homepage. Enter it in the selected language.') },
+        { name: 'published', label: 'Show this crop on the website', type: 'checkbox', defaultValue: true,
+          admin: cropFieldHelp('Show this crop on the Products page. Turn this off to hide it across the website in every language when you publish.') },
+      ]), labels: { singular: 'Crop', plural: 'Crops' } }],
       'Crop names and descriptions are translated. Photos, crop order, featured status and visibility are shared. Keep the existing crop facts as your reference.'),
       businessTab('packing', [
         { ...list('phases', [{ ...slug, label: 'Phase identifier', admin: { readOnly: true, description: 'Fixed website phase. Edit its heading and description or reorder the phases.' },
