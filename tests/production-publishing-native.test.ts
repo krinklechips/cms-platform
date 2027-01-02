@@ -220,6 +220,62 @@ test('native Roomchang production releases freeze reviewed preview content and i
       assert.equal(release.status, 200, await release.clone().text())
       assert.equal((await read('production-content/website-text'))[0].copy['facilities.hero.title'], khTitle)
     })
+    await t.test('a Roomchang editor can turn the announcement on and off without changing the other channel', async () => {
+      const query = new URLSearchParams({ locale: 'en', 'where[page][equals]': 'announcement' })
+      const read = async (production = false) => {
+        const response = await invoke(`${production ? 'production-content/' : ''}website-text?${query}`)
+        assert.equal(response.status, 200, await response.clone().text())
+        return (await response.json()).docs
+      }
+      const activeCopy = {
+        'announcement.enabled': 'true',
+        'announcement.imageUrl': '/og-default.jpg',
+        'announcement.imageAlt': 'Happy New Year from Roomchang Dental Hospital',
+      }
+      const create = await invoke('website-text?locale=en&draft=true', { method: 'POST', headers: cookieHeaders,
+        body: JSON.stringify({ page: 'announcement', tenant: tenant.id, copy: activeCopy, _status: 'draft' }) })
+      assert.equal(create.status, 201, await create.clone().text())
+      const { doc: announcement } = await create.json()
+      const save = async (copy: Record<string, string>, draft = false) => {
+        const opened = await cms.findByID({ collection: 'website-text', id: announcement.id, locale: 'en', draft: true,
+          user: editor, overrideAccess: false })
+        return invoke(`website-text/${announcement.id}?locale=en&${draft ? 'draft=true' : 'publishSpecificLocale=en'}`, {
+          method: 'PATCH', headers: cookieHeaders, body: JSON.stringify({ tenant: tenant.id, copy,
+            _status: draft ? 'draft' : 'published', _editorialRevision: opened._editorialRevision }),
+        })
+      }
+      const promote = async () => {
+        const route = `production-publishing/website-text/${announcement.id}?locale=en`
+        const status = await invoke(route, { headers: cookieHeaders })
+        assert.equal(status.status, 200, await status.clone().text())
+        const { previewRevision } = await status.json()
+        const response = await invoke(route, { method: 'POST', headers: cookieHeaders,
+          body: JSON.stringify({ action: 'publish', expectedRevision: previewRevision }) })
+        assert.equal(response.status, 200, await response.clone().text())
+      }
+
+      assert.deepEqual(await read(), [], 'A private draft must stay out of the sandbox feed')
+      assert.deepEqual(await read(true), [])
+      const missingAlt = await save({ ...activeCopy, 'announcement.imageAlt': '' })
+      assert.ok(missingAlt.status >= 400, 'An enabled announcement needs an image description')
+      const sandboxOn = await save(activeCopy)
+      assert.equal(sandboxOn.status, 200, await sandboxOn.clone().text())
+      assert.deepEqual((await read())[0].copy, activeCopy)
+      assert.deepEqual(await read(true), [], 'A sandbox publish must stay out of the production feed')
+      await promote()
+      assert.deepEqual((await read(true))[0].copy, activeCopy)
+
+      const disabledCopy = { ...activeCopy, 'announcement.enabled': 'false' }
+      const draftOff = await save(disabledCopy, true)
+      assert.equal(draftOff.status, 200, await draftOff.clone().text())
+      assert.deepEqual((await read())[0].copy, activeCopy)
+      const sandboxOff = await save(disabledCopy)
+      assert.equal(sandboxOff.status, 200, await sandboxOff.clone().text())
+      assert.deepEqual((await read())[0].copy, disabledCopy)
+      assert.deepEqual((await read(true))[0].copy, activeCopy)
+      await promote()
+      assert.deepEqual((await read(true))[0].copy, disabledCopy)
+    })
     await t.test('inconsistent saved Website Text cannot freeze invalid page, unknown keys or incomplete warranty content', async () => {
       const { readPublishedSnapshots } = await import('../src/lib/production-publishing')
       for (const [page, copy, expected] of [
